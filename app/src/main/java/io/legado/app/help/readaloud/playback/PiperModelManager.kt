@@ -1,13 +1,8 @@
 package io.legado.app.help.readaloud.playback
 
-import android.content.Context
-import java.io.File
-import java.io.FileOutputStream
-
 /**
- * 管理 assets 内置的 Piper（sherpa-onnx VITS/espeak）中文模型资源，
- * 首次使用拷贝到 filesDir。每个模型位于 `assets/piper/<key>/` 子目录，
- * espeak-ng-data 为共享的树形目录。
+ * 内置 Piper（sherpa-onnx VITS/Matcha）中文模型元数据。
+ * 模型直接从 `assets/piper/<key>/` 读取，不拷贝到 filesDir。
  */
 object PiperModelManager {
 
@@ -26,6 +21,8 @@ object PiperModelManager {
         val key: String,
         val displayName: String,
         val kind: ModelKind = ModelKind.VITS_ESPEAK,
+        /** ONNX Runtime 推理线程数；medium 级模型 4 线程比 2 线程快约 35%。 */
+        val numThreads: Int = 4,
     )
 
     val MODELS = listOf(
@@ -37,52 +34,8 @@ object PiperModelManager {
     fun kindOf(key: String): ModelKind =
         MODELS.firstOrNull { it.key == key }?.kind ?: ModelKind.VITS_ESPEAK
 
-    fun modelDir(context: Context): File = File(context.filesDir, "piper")
-
-    fun ensureAssets(context: Context): File = synchronized(this) {
-        val dir = modelDir(context)
-        dir.mkdirs()
-        copyTree(context, "piper", dir)
-        dir
-    }
-
-    /** 递归拷贝 assets/piper 下所有文件到 targetDir；已存在且非空则跳过。 */
-    private fun copyTree(context: Context, assetPrefix: String, targetDir: File) {
-        val names = context.assets.list(assetPrefix) ?: arrayOf()
-        names.forEach { name ->
-            val assetPath = "$assetPrefix/$name"
-            val target = File(targetDir, name)
-            val children = context.assets.list(assetPath)
-            if (children != null && children.isNotEmpty()) {
-                target.mkdirs()
-                copyTree(context, assetPath, target)
-            } else {
-                if (target.length() == 0L) {
-                    context.assets.open(assetPath).use { input ->
-                        FileOutputStream(target).use { output -> input.copyTo(output) }
-                    }
-                }
-            }
-        }
-    }
-
-    fun modelSubDir(context: Context, key: String): File = File(modelDir(context), key)
-
-    /** 返回该模型目录下的 .onnx 文件（每个模型仅一个）。 */
-    fun onnx(context: Context, key: String): File? {
-        val dir = modelSubDir(context, key)
-        return dir.listFiles()?.firstOrNull { it.extension == "onnx" }
-    }
-
-    /** 返回该模型目录下的 tokens 文件。 */
-    fun tokens(context: Context, key: String): File =
-        File(modelSubDir(context, key), "tokens.txt")
-
-    /** sherpa 需要 dataDir 指向 espeak-ng-data 所在目录（含 dict 与 cmn_dict 等）。 */
-    fun espeakDataDir(context: Context): File = File(modelDir(context), ESPEAK_DATA)
-
-    fun assetsReady(context: Context, key: String): Boolean =
-        onnx(context, key)?.isFile == true
+    fun numThreadsOf(key: String): Int =
+        MODELS.firstOrNull { it.key == key }?.numThreads ?: 2
 
     fun isSupported(key: String): Boolean = MODELS.any { it.key == key }
 }

@@ -49,6 +49,7 @@ class PiperEngine(context: Context, modelKey: String) {
             .joinToString(",") { "$assetModelDir/$it" }
 
         val kind = PiperModelManager.kindOf(modelKey)
+        val numThreads = PiperModelManager.numThreadsOf(modelKey)
         val modelConfigFactory: (String) -> OfflineTtsModelConfig = when (kind) {
             PiperModelManager.ModelKind.MATCHA -> {
                 val acousticName = onnxNames.firstOrNull { !it.contains("vocoder", true) && !it.contains("vocos", true) }
@@ -63,7 +64,7 @@ class PiperEngine(context: Context, modelKey: String) {
                     tokens = tokensPath,
                 )
                 val factory = { provider: String ->
-                    OfflineTtsModelConfig(matcha = matcha, numThreads = threadsFor(assetManager, "$assetModelDir/$acousticName"), debug = false, provider = provider)
+                    OfflineTtsModelConfig(matcha = matcha, numThreads = numThreads, debug = false, provider = provider)
                 }
                 factory
             }
@@ -89,7 +90,7 @@ class PiperEngine(context: Context, modelKey: String) {
                     )
                 }
                 val factory = { provider: String ->
-                    OfflineTtsModelConfig(vits = vits, numThreads = threadsFor(assetManager, onnxPath), debug = false, provider = provider)
+                    OfflineTtsModelConfig(vits = vits, numThreads = numThreads, debug = false, provider = provider)
                 }
                 factory
             }
@@ -160,14 +161,6 @@ class PiperEngine(context: Context, modelKey: String) {
         AppLog.put("PiperEngine init ok provider=$providerUsed sampleRate=${tts.sampleRate()}")
     }
 
-    /** 大模型用更多线程：官方 RTF 数据显示同类模型 4 线程比 2 线程快约 35%。 */
-    private fun threadsFor(assetManager: android.content.res.AssetManager, onnxPath: String): Int {
-        val sizeBytes = runCatching {
-            assetManager.openFd(onnxPath).use { it.length }
-        }.getOrDefault(0L)
-        return if (sizeBytes >= 100L * 1024 * 1024) 4 else 2
-    }
-
     private fun writeDiag(context: Context, preflight: String, detail: String): String {
         return runCatching {
             val dir = context.getExternalFilesDir(null) ?: context.filesDir
@@ -191,6 +184,23 @@ class PiperEngine(context: Context, modelKey: String) {
         FloatArray(0)
     }
 
+    /**
+     * 流式合成，逐块回调 PCM（float32）。
+     * 回调返回 1 继续，0 中止并返回已生成部分（JNI 语义，已实测）。
+     */
+    internal fun synthesizeWithCallback(
+        text: String,
+        speed: Float,
+        onChunk: (FloatArray) -> Int,
+    ): FloatArray = runCatching {
+        tts.generateWithCallback(
+            text, 0, speed.coerceIn(0.5f, 2.0f), onChunk,
+        ).samples
+    }.getOrElse {
+        AppLog.put("PiperEngine synthesizeWithCallback failed: ${it.localizedMessage}", it)
+        FloatArray(0)
+    }
+
     fun sampleRate(): Int = runCatching { tts.sampleRate() }.getOrDefault(22050)
 
     fun close() {
@@ -198,7 +208,6 @@ class PiperEngine(context: Context, modelKey: String) {
     }
 
     companion object {
-        const val SAMPLE_RATE = 22050
         private const val PREFS_NAME = "piper_tts_providers"
 
         /** 最近一次成功创建引擎所用的 provider（nnapi/xnnpack/cpu），供 UI 展示。 */
@@ -219,6 +228,8 @@ class PiperEngine(context: Context, modelKey: String) {
             if (enabled) {
                 prefs.edit().remove("bad_nnapi").commit()
                 prefs.edit().remove("last_attempt").commit()
+                // 清掉进程内缓存的初始化失败，允许重新探测（已加载引擎不受影响）
+                PiperEnginePool.invalidate()
             }
         }
     }

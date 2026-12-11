@@ -36,7 +36,7 @@ R8 重命名这些类和字段后，原生代码拿到 null field ID 继续使�
 ## 本项目事实（2026-08 排查结论）
 
 - `app/build.gradle.kts`：release 开启 `isMinifyEnabled = true` + `isShrinkResources = true`
-- `app/libs/sherpa-onnx-1.13.6.aar` 解压后 `proguard.txt` 为 **0 字节**
+- `app/libs/sherpa-onnx-1.13.8.aar` 解压后 `proguard.txt` 仍为 **0 字节**（keep 规则仍需宿主提供）
 - 已在 `app/proguard-rules.pro` 末尾追加上述 keep 规则（勿删）
 - debug 与 `noR8` 变体不混淆；项目内置 `noR8` buildType 可用于 A/B 验证根因：
   旧代码 + noR8 不崩、旧代码 + release 崩 ⇒ 混淆问题实锤

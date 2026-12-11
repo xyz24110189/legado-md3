@@ -159,3 +159,9 @@ cn.hutool.core.util.**{*;}
 # 该 aar 自带的 consumer proguard 规则为空，必须在此保留整个包。
 -keep class com.k2fsa.sherpa.onnx.** { *; }
 -dontwarn com.k2fsa.sherpa.onnx.**
+
+# Piper 流式回调：JNI 按字面名 "invoke" 反射查找，R8 不得改名/裁剪
+-keep class io.legado.app.help.readaloud.playback.PiperChunkCallback { *; }
+-keepclassmembers class io.legado.app.help.readaloud.playback.PiperChunkCallback {
+    public java.lang.Integer invoke(float[]);
+}

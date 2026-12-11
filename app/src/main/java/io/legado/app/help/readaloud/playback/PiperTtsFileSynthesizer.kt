@@ -3,12 +3,11 @@ package io.legado.app.help.readaloud.playback
 import android.content.Context
 import io.legado.app.constant.AppLog
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 
 /**
  * Piper 合成输出 WAV 文件，供 HttpReadAloudService 的 ExoPlayer 播放。
@@ -29,23 +28,23 @@ class PiperTtsFileSynthesizer(
         speed: Float = 1f,
         modelKey: String = PiperModelManager.MODELS.first().key,
     ): Boolean = semaphore.withPermit {
-        val engine = withContext(Dispatchers.IO) { PiperEnginePool.acquire(appContext, modelKey) }
-        if (engine == null) return@withPermit false
         withContext(Dispatchers.IO) {
-            runCatching {
-                val samples = engine.synthesize(text, speed)
-                if (samples.isEmpty()) {
-                    AppLog.put("PiperTtsFileSynthesizer: 空采样 text='${text.take(50)}'")
-                    return@runCatching false
+            PiperEnginePool.withEngine(appContext, modelKey) { engine ->
+                runCatching {
+                    val samples = engine.synthesize(text, speed)
+                    if (samples.isEmpty()) {
+                        AppLog.put("PiperTtsFileSynthesizer: 空采样 text='${text.take(50)}'")
+                        return@runCatching false
+                    }
+                    output.parentFile?.mkdirs()
+                    val wav = WavCodec.pcm16ToWav(WavCodec.floatToPcm16(samples), engine.sampleRate())
+                    output.writeBytes(wav)
+                    output.length() > 0L
+                }.getOrElse {
+                    AppLog.put("PiperTtsFileSynthesizer: 合成异常 ${it.localizedMessage}", it)
+                    false
                 }
-                output.parentFile?.mkdirs()
-                val wav = pcm16ToWav(floatToPcm16(samples), engine.sampleRate())
-                output.writeBytes(wav)
-                output.length() > 0L
-            }.getOrElse {
-                AppLog.put("PiperTtsFileSynthesizer: 合成异常 ${it.localizedMessage}", it)
-                false
-            }
+            } ?: false
         }
     }
 
@@ -56,23 +55,63 @@ class PiperTtsFileSynthesizer(
     suspend fun close() {
     }
 
-    /** 模型输出转换：float32 → int16 PCM */
-    private fun floatToPcm16(samples: FloatArray): ByteArray {
-        val out = ByteArray(samples.size * 2)
-        val buf = ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN)
-        for (s in samples) {
-            val v = (s.coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt()
-            buf.putShort(v.toShort())
+    /**
+     * 流式合成：每个回调块写成独立 WAV（已知长度），并合并写入完整缓存文件。
+     * onChunk 在 IO 线程同步回调，必须快速返回（通常投递到队列即可）。
+     * 返回 true 表示至少产出一个块且完整缓存写成功。
+     */
+    suspend fun synthesizeStreaming(
+        text: String,
+        speed: Float,
+        modelKey: String,
+        chunkDir: File,
+        fullOutput: File,
+        onChunk: (index: Int, file: File) -> Unit,
+    ): Boolean = semaphore.withPermit {
+        withContext(Dispatchers.IO) {
+            PiperEnginePool.withEngine(appContext, modelKey) { engine ->
+                runCatching {
+                    chunkDir.mkdirs()
+                    val sampleRate = engine.sampleRate()
+                    val merged = java.io.ByteArrayOutputStream()
+                    var index = 0
+                    val callback = PiperChunkCallback { samples ->
+                        try {
+                            val pcm = WavCodec.floatToPcm16(samples)
+                            val chunkFile = File(chunkDir, "chunk_${index}.wav")
+                            chunkFile.writeBytes(WavCodec.pcm16ToWav(pcm, sampleRate))
+                            merged.write(pcm)
+                            val current = index
+                            index++
+                            onChunk(current, chunkFile)
+                            1
+                        } catch (t: Throwable) {
+                            AppLog.put("PiperStreaming chunk failed: ${t.localizedMessage}", t)
+                            0
+                        }
+                    }
+                    val produced = engine.synthesizeWithCallback(text, speed, callback)
+                    if (index <= 0) {
+                        runCatching { fullOutput.delete() }
+                        return@runCatching false
+                    }
+                    ensureActive()
+                    val mergedBytes = merged.toByteArray()
+                    if (produced.size * 2 != mergedBytes.size) {
+                        AppLog.put(
+                            "PiperStreaming incomplete: merged=${mergedBytes.size} produced=${produced.size * 2}"
+                        )
+                        runCatching { fullOutput.delete() }
+                        return@runCatching false
+                    }
+                    fullOutput.parentFile?.mkdirs()
+                    fullOutput.writeBytes(WavCodec.pcm16ToWav(mergedBytes, sampleRate))
+                    true
+                }.getOrElse {
+                    AppLog.put("PiperStreaming failed: ${it.localizedMessage}", it)
+                    false
+                }
+            } ?: false
         }
-        return out
-    }
-
-    private fun pcm16ToWav(pcm: ByteArray, sampleRate: Int): ByteArray {
-        val out = ByteBuffer.allocate(44 + pcm.size).order(ByteOrder.LITTLE_ENDIAN)
-        out.put("RIFF".toByteArray()).putInt(36 + pcm.size).put("WAVE".toByteArray())
-        out.put("fmt ".toByteArray()).putInt(16).putShort(1.toShort()).putShort(1.toShort())
-        out.putInt(sampleRate).putInt(sampleRate * 2).putShort(2.toShort()).putShort(16.toShort())
-        out.put("data".toByteArray()).putInt(pcm.size).put(pcm)
-        return out.array()
     }
 }

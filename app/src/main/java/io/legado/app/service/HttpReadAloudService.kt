@@ -60,6 +60,7 @@ import io.legado.app.help.readaloud.playback.CloudTtsRoleInstructionMapper
 
 import io.legado.app.help.readaloud.playback.PiperModelManager
 import io.legado.app.help.readaloud.playback.PiperTtsFileSynthesizer
+import io.legado.app.help.readaloud.playback.PlaybackMediaTags
 import io.legado.app.help.readaloud.playback.SystemTtsFileSynthesizer
 import io.legado.app.model.ReadAloud
 import io.legado.app.model.ReadBook
@@ -90,6 +91,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import okhttp3.Response
 import org.koin.core.context.GlobalContext
 import org.koin.java.KoinJavaComponent.get
@@ -153,6 +155,11 @@ class HttpReadAloudService : BaseReadAloudService(),
     private var speechRate: Int = speechRatePlay + 5
     private var downloadTask: Coroutine<*>? = null
     private var preDownloadJob: Job? = null
+    @Volatile
+    private var streamedCueIndex: Int = -1
+    private val streamChunkDirs = java.util.concurrent.ConcurrentHashMap<Int, File>()
+    @Volatile
+    private var streamingEndedGuard: Boolean = false
     private var playIndexJob: Job? = null
     private var downloadErrorNo: Int = 0
     private var playErrorNo = 0
@@ -186,6 +193,7 @@ class HttpReadAloudService : BaseReadAloudService(),
         super.onDestroy()
         downloadTask?.cancel()
         preDownloadJob?.cancel()
+        cleanupStreamChunkDirs()
         exoPlayer.release()
         cache.release()
         Coroutine.async {
@@ -243,96 +251,225 @@ class HttpReadAloudService : BaseReadAloudService(),
         exoPlayer.clearMediaItems()
         downloadTask?.cancel()
         preDownloadJob?.cancel()
+        cleanupStreamChunkDirs()
         downloadTask = execute {
             downloadTaskActiveLock.withLock {
-                ensureActive()
-                val httpTts = ReadAloud.httpTTS ?: throw NoStackTraceException("tts is null")
-
-                // 并行合成当前章所有缺失段落（引擎池按 voiceKey 并行推理），
-                // 完成信号按段落序号发出，主循环按序等待，保证第一段尽快可播，
-                // 后续段落也在播放到之前提前就绪，段落间不等待实时合成。
-                val firstIndex = nowSpeak.coerceAtLeast(0)
-                val ready = contentList.indices
-                    .filter { it >= firstIndex }
-                    .associateWith { CompletableDeferred<Unit>() }
-                val filesReady = ConcurrentHashMap<Int, File>()
-                val synthesizeJobs = (firstIndex..contentList.lastIndex).map { pendingIndex ->
-                    async {
-                        ensureActive()
-                        val content = contentList[pendingIndex]
-                        val text = if (pendingIndex == nowSpeak && paragraphStartPos > 0) {
-                            content.substring(paragraphStartPos)
-                        } else {
-                            content
-                        }
-                        val routedVoice = voiceForCue(playbackQueue, pendingIndex, httpTts)
-                        val cue = playbackQueue.cues.getOrNull(pendingIndex)
-                        val speakText = text.replace(AppPattern.notReadAloudRegex, "")
-                        if (speakText.isEmpty()) {
-                            val sourceKey = sourceKeyForCue(routedVoice, cue, httpTts)
-                            createSilentSound(md5SpeakFileName(text, sourceKey = sourceKey))
-                        } else if (!synthesizeSingleCueWithRetry(
-                                routedVoice, cue, text,
-                                textChapter = baseTextChapter(), httpTts = httpTts,
-                            )
-                        ) {
-                            val sourceKey = sourceKeyForCue(routedVoice, cue, httpTts)
-                            createSilentSound(md5SpeakFileName(text, sourceKey = sourceKey))
-                            AppLog.putDebug("HttpTTS段落合成失败: $text")
-                        }
-                        val sourceKey = sourceKeyForCue(routedVoice, cue, httpTts)
-                        val fileName = md5SpeakFileName(text, sourceKey = sourceKey)
-                        filesReady[pendingIndex] = getSpeakFileAsMd5(fileName)
-                        ready[pendingIndex]?.complete(Unit)
-                    }
-                }
-
-                contentList.forEachIndexed { index, content ->
+                try {
                     ensureActive()
-                    if (index < nowSpeak) return@forEachIndexed
-                    ready[index]?.await()
-                    val file = filesReady[index] ?: getSpeakFileAsMd5(
-                        md5SpeakFileName(
-                            if (index == nowSpeak && paragraphStartPos > 0) {
-                                content.substring(paragraphStartPos)
-                            } else {
-                                content
-                            },
-                            sourceKey = sourceKeyForCue(
-                                voiceForCue(playbackQueue, index, httpTts), cue = null, httpTts = httpTts,
-                            ),
-                        )
-                    )
-                    val mediaItem = MediaItem.fromUri(Uri.fromFile(file))
-                    launch(Main) {
-                        if (readAloudSettings.ttsParagraphInterval > 0) {
-                            if (index == nowSpeak && exoPlayer.mediaItemCount == 0) {
-                                exoPlayer.setMediaItem(mediaItem)
-                                if (!pause) {
-                                    exoPlayer.prepare()
-                                }
-                                // 当前章开始播放后，立即异步启动后续章节预合成
-                                launchPreDownload(httpTts)
-                            }
-                        } else {
-                            if (exoPlayer.mediaItemCount == 0) {
-                                exoPlayer.setMediaItem(mediaItem)
-                                if (!pause) {
-                                    exoPlayer.prepare()
-                                }
-                                // 当前章开始播放后，立即异步启动后续章节预合成
-                                launchPreDownload(httpTts)
-                            } else {
-                                exoPlayer.addMediaItem(mediaItem)
+                    val httpTts = ReadAloud.httpTTS ?: throw NoStackTraceException("tts is null")
+                    val firstIndex = nowSpeak.coerceAtLeast(0)
+                    val firstStream = prepareFirstCueStreamingCandidate(firstIndex, httpTts)
+                    if (firstStream != null) {
+                        streamFirstCue(firstStream)
+                        synthesizeAndEnqueueRemaining(firstIndex + 1, httpTts)
+                    } else {
+                        synthesizeAndEnqueueRemaining(firstIndex, httpTts)
+                    }
+                    // 当前章所有 cue 已合成完毕，再启动后续章节预合成。
+                    launchPreDownload(httpTts)
+                } finally {
+                    lifecycleScope.launch(Main) {
+                        if (streamingEndedGuard) {
+                            streamingEndedGuard = false
+                            if (nowSpeak == streamedCueIndex &&
+                                exoPlayer.playbackState == Player.STATE_ENDED
+                            ) {
+                                updateNextPos(naturalCompletion = true)
+                                exoPlayer.stop()
+                                exoPlayer.clearMediaItems()
                             }
                         }
                     }
                 }
-                synthesizeJobs.forEach { it.join() }
             }
         }.onError {
             AppLog.put("朗读下载出错\n${it.localizedMessage}", it, true)
         }
+    }
+
+    private data class FirstCueStream(
+        val cueIndex: Int,
+        val text: String,
+        val speakText: String,
+        val voice: ReadAloudVoice,
+        val fileName: String,
+        val cacheFile: File,
+    )
+
+    private fun cuePlaybackText(index: Int): String {
+        val content = contentList.getOrNull(index) ?: return ""
+        return if (index == nowSpeak && paragraphStartPos > 0) {
+            content.substring(paragraphStartPos.coerceIn(0, content.length))
+        } else {
+            content
+        }
+    }
+
+    private fun prepareFirstCueStreamingCandidate(
+        index: Int,
+        httpTts: HttpTTS,
+    ): FirstCueStream? {
+        if (index !in contentList.indices) return null
+        if (readAloudSettings.ttsParagraphInterval > 0) return null
+        val text = cuePlaybackText(index)
+        val speakText = text.replace(AppPattern.notReadAloudRegex, "")
+        if (speakText.isEmpty()) return null
+        val voice = voiceForCue(playbackQueue, index, httpTts)
+        if (voice.engineType != ReadAloudVoice.ENGINE_PIPER) return null
+        val sourceKey = sourceKeyForCue(voice, playbackQueue.cues.getOrNull(index), httpTts)
+        val fileName = md5SpeakFileName(text, sourceKey = sourceKey)
+        val cacheFile = getSpeakFileAsMd5(fileName)
+        if (cacheFile.isFile && cacheFile.length() > WAV_HEADER_SIZE) return null
+        return FirstCueStream(index, text, speakText, voice, fileName, cacheFile)
+    }
+
+    private suspend fun CoroutineScope.streamFirstCue(stream: FirstCueStream) {
+        streamedCueIndex = stream.cueIndex
+        streamingEndedGuard = true
+        val chunkDir = File(File(cacheDir, "piper_stream"), "${stream.cueIndex}_${System.nanoTime()}")
+        streamChunkDirs[stream.cueIndex] = chunkDir
+        val speed = if (readAloudSettings.ttsFollowSys) 1f
+        else (readAloudSettings.ttsSpeechRate + 5) / 10f
+        val modelKey = stream.voice.engineId
+            .takeIf { PiperModelManager.isSupported(it) }
+            ?: PiperModelManager.MODELS.first().key
+        val channel = Channel<Pair<Int, File>>(Channel.UNLIMITED)
+        var emitted = 0
+        val consumer = launch(Main) {
+            for ((chunkIndex, file) in channel) {
+                emitted = chunkIndex + 1
+                val item = MediaItem.Builder()
+                    .setUri(Uri.fromFile(file))
+                    .setMediaId(PlaybackMediaTags.format(stream.cueIndex, chunkIndex))
+                    .build()
+                enqueueStreamMediaItem(item)
+            }
+        }
+        val ok = piperTtsFileSynthesizer.synthesizeStreaming(
+            text = stream.speakText,
+            speed = speed,
+            modelKey = modelKey,
+            chunkDir = chunkDir,
+            fullOutput = stream.cacheFile,
+        ) { chunkIndex, file ->
+            channel.trySend(chunkIndex to file)
+        }
+        channel.close()
+        consumer.join()
+        if (emitted == 0) {
+            // 流式失败或空音频：在临时目录落无声文件兜底，避免把失败写入正式缓存。
+            chunkDir.mkdirs()
+            val silentFile = File(chunkDir, "silent.mp3")
+            runCatching {
+                silentFile.writeBytes(resources.openRawResource(R.raw.silent_sound).readBytes())
+            }
+            if (silentFile.isFile) {
+                val silent = MediaItem.Builder()
+                    .setUri(Uri.fromFile(silentFile))
+                    .setMediaId(PlaybackMediaTags.format(stream.cueIndex, 0))
+                    .build()
+                withContext(Main) {
+                    enqueueStreamMediaItem(silent)
+                }
+            }
+        }
+        if (stream.cueIndex >= contentList.lastIndex) {
+            withContext(Main) {
+                streamingEndedGuard = false
+                if (exoPlayer.playbackState == Player.STATE_ENDED) {
+                    updateNextPos(naturalCompletion = true)
+                    exoPlayer.stop()
+                    exoPlayer.clearMediaItems()
+                }
+            }
+        }
+        if (ok) {
+            writeTextIndexEntry(stream.fileName, stream.speakText)
+        }
+    }
+
+    private suspend fun CoroutineScope.synthesizeAndEnqueueRemaining(fromIndex: Int, httpTts: HttpTTS) {
+        if (fromIndex > contentList.lastIndex) return
+        val ready = (fromIndex..contentList.lastIndex).associateWith {
+            CompletableDeferred<Unit>()
+        }
+        val filesReady = ConcurrentHashMap<Int, File>()
+        val synthesizeJobs = (fromIndex..contentList.lastIndex).map { pendingIndex ->
+            async {
+                ensureActive()
+                val text = cuePlaybackText(pendingIndex)
+                val routedVoice = voiceForCue(playbackQueue, pendingIndex, httpTts)
+                val cue = playbackQueue.cues.getOrNull(pendingIndex)
+                val speakText = text.replace(AppPattern.notReadAloudRegex, "")
+                if (speakText.isEmpty()) {
+                    val sourceKey = sourceKeyForCue(routedVoice, cue, httpTts)
+                    createSilentSound(md5SpeakFileName(text, sourceKey = sourceKey))
+                } else if (!synthesizeSingleCueWithRetry(
+                        routedVoice, cue, text,
+                        textChapter = baseTextChapter(), httpTts = httpTts,
+                    )
+                ) {
+                    val sourceKey = sourceKeyForCue(routedVoice, cue, httpTts)
+                    createSilentSound(md5SpeakFileName(text, sourceKey = sourceKey))
+                    AppLog.putDebug("HttpTTS段落合成失败: $text")
+                }
+                val sourceKey = sourceKeyForCue(routedVoice, cue, httpTts)
+                val fileName = md5SpeakFileName(text, sourceKey = sourceKey)
+                filesReady[pendingIndex] = getSpeakFileAsMd5(fileName)
+                ready[pendingIndex]?.complete(Unit)
+            }
+        }
+
+        for (index in fromIndex..contentList.lastIndex) {
+            ensureActive()
+            ready[index]?.await()
+            val file = filesReady[index] ?: getSpeakFileAsMd5(
+                md5SpeakFileName(
+                    cuePlaybackText(index),
+                    sourceKey = sourceKeyForCue(
+                        voiceForCue(playbackQueue, index, httpTts), cue = null, httpTts = httpTts,
+                    ),
+                )
+            )
+            val mediaItem = MediaItem.Builder()
+                .setUri(Uri.fromFile(file))
+                .setMediaId(PlaybackMediaTags.format(index, 0))
+                .build()
+            launch(Main) {
+                if (index > streamedCueIndex) {
+                    streamingEndedGuard = false
+                }
+                if (readAloudSettings.ttsParagraphInterval > 0) {
+                    if (index == nowSpeak && exoPlayer.mediaItemCount == 0) {
+                        exoPlayer.setMediaItem(mediaItem)
+                        if (!pause) exoPlayer.prepare()
+                    }
+                } else {
+                    enqueueStreamMediaItem(mediaItem)
+                }
+            }
+        }
+        synthesizeJobs.forEach { it.join() }
+    }
+
+    private fun enqueueStreamMediaItem(item: MediaItem) {
+        if (exoPlayer.mediaItemCount == 0) {
+            exoPlayer.setMediaItem(item)
+            if (!pause) exoPlayer.prepare()
+        } else {
+            val wasEnded = exoPlayer.playbackState == Player.STATE_ENDED
+            exoPlayer.addMediaItem(item)
+            if (wasEnded) {
+                exoPlayer.seekTo(exoPlayer.mediaItemCount - 1, C.TIME_UNSET)
+            }
+        }
+    }
+
+    private fun cleanupStreamChunkDirs() {
+        streamChunkDirs.values.forEach { runCatching { it.deleteRecursively() } }
+        streamChunkDirs.clear()
+        streamedCueIndex = -1
+        streamingEndedGuard = false
     }
 
     /**
@@ -1133,6 +1270,10 @@ class HttpReadAloudService : BaseReadAloudService(),
         playIndexJob?.cancel()
         if (textChapter == null) return
         playIndexJob = lifecycleScope.launch {
+            if (nowSpeak == streamedCueIndex) {
+                upTtsProgress(readAloudNumber + 1)
+                return@launch
+            }
             if (exoPlayer.duration <= 0) {
                 upTtsProgress(readAloudNumber + 1)
                 return@launch
@@ -1189,6 +1330,9 @@ class HttpReadAloudService : BaseReadAloudService(),
             }
 
             Player.STATE_ENDED -> {
+                if (streamingEndedGuard && nowSpeak == streamedCueIndex) {
+                    return
+                }
                 // 结束
                 playErrorNo = 0
                 val interval = readAloudSettings.ttsParagraphInterval.toLong()
@@ -1237,7 +1381,24 @@ class HttpReadAloudService : BaseReadAloudService(),
         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
             playErrorNo = 0
         }
-        updateNextPos(naturalCompletion = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
+        val tag = PlaybackMediaTags.parse(mediaItem?.mediaId)
+        if (tag == null) {
+            // 云端/系统流式路径未打标：保持旧行为
+            updateNextPos(naturalCompletion = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
+        } else if (tag.cueIndex != nowSpeak) {
+            val natural = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
+            if (!playbackQueue.isEmpty) {
+                playbackQueue.cues.getOrNull(tag.cueIndex)?.let {
+                    moveToPlaybackCursor(ReadAloudPlaybackCursor(tag.cueIndex, 0))
+                }
+            } else if (tag.cueIndex == nowSpeak + 1) {
+                updateNextPos(naturalCompletion = natural)
+            } else {
+                nowSpeak = tag.cueIndex.coerceIn(0, contentList.lastIndex)
+                paragraphStartPos = 0
+                readAloudNumber = contentList.take(nowSpeak).sumOf { it.length + 1 }
+            }
+        }
         upPlayPos()
         upMediaMetadata(showContent = true)
     }

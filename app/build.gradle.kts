@@ -318,9 +318,10 @@ dependencies {
     implementation(libs.backdrop)
     implementation(libs.lyricViewx)
     implementation(libs.timber)
-    // sherpa-onnx-1.13.6.aar 为 static-link-onnxruntime 版本，自带匹配版（1.27.1）的
-    // libonnxruntime.so，已包含 Piper(VITS) 推理所需的全部 native 与 Java API。
-    implementation(files("libs/sherpa-onnx-1.13.6.aar"))
+    // sherpa-onnx 1.13.8 官方 AAR（最后一个仍内置 espeak 的 1.x 版本），
+    // 各 ABI 自带匹配版（onnxruntime 1.28.2）的 libonnxruntime.so 与 c-api/jni 动态库；
+    // 仍兼容 Piper(VITS) 的 dataDir(espeak-ng) 与 Matcha 的 lexicon 前端。
+    implementation(files("libs/sherpa-onnx-1.13.8.aar"))
     implementation(libs.pinyin4j)
     // 仅 JVM 单元测试需要（PCM 推理验证）
     testImplementation(libs.onnxruntime.jvm)

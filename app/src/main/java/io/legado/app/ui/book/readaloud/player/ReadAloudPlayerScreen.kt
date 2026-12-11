@@ -1117,7 +1117,7 @@ private fun PiperModelPicker(
 private fun PiperEngineOptions() {
     val context = LocalContext.current
     var nnapiEnabled by remember { mutableStateOf(PiperEngine.isNnapiEnabled(context)) }
-    val providerUsed = remember { PiperEngine.lastProviderUsed }
+    var providerUsed by remember { mutableStateOf(PiperEngine.lastProviderUsed) }
 
     Row(
         modifier = Modifier
@@ -1152,6 +1152,7 @@ private fun PiperEngineOptions() {
                         PiperModelManager.MODELS.firstOrNull()?.key?.let { key ->
                             PiperEnginePool.prewarm(context, key)
                         }
+                        providerUsed = PiperEngine.lastProviderUsed
                     }
                 }
             },
