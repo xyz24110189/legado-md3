@@ -34,6 +34,7 @@
 - 下一章预合成后移到当前章合成完毕之后，避免抢占前台引擎造成播放卡顿
 - Piper 模型直接从 assets 读取，不再首次使用时拷贝到 filesDir
 - 按模型配置 ONNX 推理线程数（大模型 4 线程）
+- release 包移除 x86/x86_64，仅保留 arm（模拟器请使用 debug 构建），减小发布体积
 
 ### 升级
 - sherpa-onnx 1.13.8（onnxruntime 1.28.2）

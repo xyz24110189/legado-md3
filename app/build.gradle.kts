@@ -148,7 +148,6 @@ android {
 
     packaging {
         resources.excludes.add("META-INF/*")
-        jniLibs.pickFirsts.add("**/libonnxruntime.so")
     }
 
     sourceSets {
@@ -172,6 +171,14 @@ android {
             // 整条阅读器测试线（Track D·D1c）就起不来。
             isIncludeAndroidResources = true
         }
+    }
+}
+
+// x86/x86_64 只用于本地模拟器（debug 构建）；release 的 universal 包不再携带这两个 ABI，
+// 由 sherpa-onnx 1.13.8 AAR 带入的对应 .so 在打包阶段排除，减小发布产物体积。
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.packaging.jniLibs.excludes.addAll(listOf("lib/x86/**", "lib/x86_64/**"))
     }
 }
 
