@@ -125,6 +125,20 @@ class RuleBasedSpeechSegmenterTest {
         assertCoverage(listOf(paragraph), result)
     }
 
+    @Test
+    fun `merges adjacent same role quotes`() {
+        val paragraph = paragraph(0, "他低声道：“一。”“二。”")
+
+        val result = RuleBasedSpeechSegmenter.segment(listOf(paragraph))
+
+        assertEquals(1, result.count { it.roleType == SpeechRoleType.Character })
+        assertEquals(
+            "“一。”“二。”",
+            result.first { it.roleType == SpeechRoleType.Character }.text,
+        )
+        assertCoverage(listOf(paragraph), result)
+    }
+
     private fun paragraph(index: Int, text: String, chapterPosition: Int = 0) =
         CanonicalSpeechParagraph(index, text, chapterPosition)
 
