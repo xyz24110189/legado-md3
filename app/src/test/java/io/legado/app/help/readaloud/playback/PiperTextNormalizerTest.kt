@@ -122,5 +122,18 @@ class PiperTextNormalizerTest {
         assertEquals("Hello 2024，中国！", PiperTextNormalizer.sanitize("Hello 2024，中国！").text)
     }
 
+    @Test
+    fun repeatedPunctuationIsCollapsed() {
+        assertEquals("你好！", normalize("你好！！！"))
+        assertEquals("好，坏", normalize("好，，坏"))
+        assertEquals("等等…", normalize("等等……"))
+        assertEquals("真的？！", normalize("真的？！"))
+    }
+
+    @Test
+    fun zeroWidthCharsAreRemoved() {
+        assertEquals("你好世界", normalize("你好\u200B世界\uFEFF"))
+    }
+
     private fun normalize(text: String) = PiperTextNormalizer.normalize(text)
 }

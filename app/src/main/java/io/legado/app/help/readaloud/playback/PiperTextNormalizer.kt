@@ -139,6 +139,9 @@ object PiperTextNormalizer {
         """(?<![0-9.])([0-9]+(?:\.[0-9]+){2,})(?![0-9.])"""
     )
 
+    private val REPEATED_PUNCTUATION = Regex("""([。！？!?，,、；;：:…])\1+""")
+    private val ZERO_WIDTH = Regex("""[\u200B-\u200F\uFEFF\u2060]""")
+
     fun normalize(text: String): String {
         if (text.isEmpty()) return text
 
@@ -209,6 +212,9 @@ object PiperTextNormalizer {
         s = VERSION.replace(s) { m ->
             m.groupValues[1].replace('.', '点')
         }
+
+        s = REPEATED_PUNCTUATION.replace(s, "$1")
+        s = ZERO_WIDTH.replace(s, "")
 
         return s
     }
