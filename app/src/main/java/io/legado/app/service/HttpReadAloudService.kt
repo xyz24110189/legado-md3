@@ -59,6 +59,7 @@ import io.legado.app.help.readaloud.playback.CloudTtsEmotionMapper
 import io.legado.app.help.readaloud.playback.CloudTtsRoleInstructionMapper
 
 import io.legado.app.help.readaloud.playback.PiperModelManager
+import io.legado.app.help.readaloud.playback.PiperProsodyRenderer
 import io.legado.app.help.readaloud.playback.PiperTtsFileSynthesizer
 import io.legado.app.help.readaloud.playback.PlaybackMediaTags
 import io.legado.app.help.readaloud.playback.SystemTtsFileSynthesizer
@@ -694,8 +695,20 @@ class HttpReadAloudService : BaseReadAloudService(),
                         val modelKey = routedVoice.engineId
                             .takeIf { PiperModelManager.isSupported(it) }
                             ?: PiperModelManager.MODELS.first().key
+                        val cueRoleType = cue?.roleType ?: SpeechRoleType.Unknown
+                        val trailingSilenceMs = if (readAloudSettings.ttsParagraphInterval > 0) {
+                            0
+                        } else {
+                            PiperProsodyRenderer.trailingSilenceMsFor(speakText, cueRoleType)
+                        }
                         piperTtsFileSynthesizer.synthesize(
-                            speakText, output, globalRate, modelKey,
+                            text = speakText,
+                            output = output,
+                            baseSpeed = globalRate,
+                            roleType = cueRoleType,
+                            emotion = cue?.emotion.orEmpty(),
+                            trailingSilenceMs = trailingSilenceMs,
+                            modelKey = modelKey,
                         )
                     }
                 }

@@ -2,6 +2,7 @@ package io.legado.app.help.readaloud.playback
 
 import android.content.Context
 import io.legado.app.constant.AppLog
+import io.legado.app.domain.model.readaloud.SpeechRoleType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
@@ -21,23 +22,35 @@ class PiperTtsFileSynthesizer(
     private val appContext = context.applicationContext
     private val semaphore = Semaphore(1)
 
-    /** 合成一段文本为 WAV 文件。modelKey 对应 [PiperModelManager.MODELS] 的 key。 */
+    /** 合成一段文本为 WAV 文件（含韵律：切句/逐句语速/停顿）。modelKey 对应 [PiperModelManager.MODELS] 的 key。 */
     suspend fun synthesize(
         text: String,
         output: File,
-        speed: Float = 1f,
+        baseSpeed: Float = 1f,
+        roleType: SpeechRoleType = SpeechRoleType.Unknown,
+        emotion: String = "",
+        trailingSilenceMs: Int = 0,
         modelKey: String = PiperModelManager.MODELS.first().key,
     ): Boolean = semaphore.withPermit {
         withContext(Dispatchers.IO) {
             PiperEnginePool.withEngine(appContext, modelKey) { engine ->
                 runCatching {
-                    val samples = engine.synthesize(text, speed)
+                    val sampleRate = engine.sampleRate()
+                    val samples = PiperProsodyRenderer.render(
+                        text = text,
+                        roleType = roleType,
+                        emotion = emotion,
+                        baseSpeed = baseSpeed,
+                        sampleRate = sampleRate,
+                        trailingSilenceMs = trailingSilenceMs,
+                        synthesize = { clause, speed -> engine.synthesize(clause, speed) },
+                    )
                     if (samples.isEmpty()) {
                         AppLog.put("PiperTtsFileSynthesizer: 空采样 text='${text.take(50)}'")
                         return@runCatching false
                     }
                     output.parentFile?.mkdirs()
-                    val wav = WavCodec.pcm16ToWav(WavCodec.floatToPcm16(samples), engine.sampleRate())
+                    val wav = WavCodec.pcm16ToWav(WavCodec.floatToPcm16(samples), sampleRate)
                     output.writeBytes(wav)
                     output.length() > 0L
                 }.getOrElse {
