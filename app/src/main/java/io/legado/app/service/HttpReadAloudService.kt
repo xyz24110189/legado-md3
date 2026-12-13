@@ -154,6 +154,20 @@ class HttpReadAloudService : BaseReadAloudService(),
         CustomLoadErrorHandlingPolicy()
     }
     private var speechRate: Int = speechRatePlay + 5
+
+    private fun isPiperPlayback(): Boolean {
+        val cue = playbackQueue.cues.getOrNull(nowSpeak) ?: return false
+        val voice = cue.voice ?: cue.fallbackVoices.firstOrNull() ?: return false
+        return voice.engineType == ReadAloudVoice.ENGINE_PIPER
+    }
+
+    /** Piper 用播放器语速（保音高）；非 Piper 会话强制 1×。 */
+    private fun applyPiperPlaybackSpeed() {
+        val rate = ((if (readAloudSettings.ttsFollowSys) 5 else readAloudSettings.ttsSpeechRate) + 5) / 10f
+        val speed = if (isPiperPlayback()) rate.coerceIn(0.5f, 2.0f) else 1f
+        exoPlayer.setPlaybackSpeed(speed)
+    }
+
     private var downloadTask: Coroutine<*>? = null
     private var preDownloadJob: Job? = null
     @Volatile
@@ -180,7 +194,10 @@ class HttpReadAloudService : BaseReadAloudService(),
         super.onCreate()
         exoPlayer.addListener(this)
         lifecycleScope.launch {
-            readAloudSettingsGateway.settings.collectLatest { readAloudSettings = it }
+            readAloudSettingsGateway.settings.collectLatest {
+                readAloudSettings = it
+                applyPiperPlaybackSpeed()
+            }
         }
         lifecycleScope.launch {
             readSettingsGateway.settings.collectLatest { readSettings = it }
@@ -213,6 +230,7 @@ class HttpReadAloudService : BaseReadAloudService(),
             ReadBook.readAloud()
         } else {
             super.play()
+            applyPiperPlaybackSpeed()
             if (readAloudSettings.streamReadAloudAudio && !hasFileSynthesisCue()) {
                 downloadAndPlayAudiosStream()
             } else {
@@ -318,7 +336,7 @@ class HttpReadAloudService : BaseReadAloudService(),
         val voice = voiceForCue(playbackQueue, index, httpTts)
         if (voice.engineType != ReadAloudVoice.ENGINE_PIPER) return null
         val sourceKey = sourceKeyForCue(voice, playbackQueue.cues.getOrNull(index), httpTts)
-        val fileName = md5SpeakFileName(text, sourceKey = sourceKey)
+        val fileName = md5SpeakFileName(text, sourceKey = sourceKey, rateToken = rateTokenFor(voice))
         val cacheFile = getSpeakFileAsMd5(fileName)
         if (cacheFile.isFile && cacheFile.length() > WAV_HEADER_SIZE) return null
         return FirstCueStream(index, text, speakText, voice, fileName, cacheFile)
@@ -329,8 +347,8 @@ class HttpReadAloudService : BaseReadAloudService(),
         streamingEndedGuard = true
         val chunkDir = File(File(cacheDir, "piper_stream"), "${stream.cueIndex}_${System.nanoTime()}")
         streamChunkDirs[stream.cueIndex] = chunkDir
-        val speed = if (readAloudSettings.ttsFollowSys) 1f
-        else (readAloudSettings.ttsSpeechRate + 5) / 10f
+        // 首句流式保持 1×，用户语速由播放器承担（与缓存命名一致）。
+        val speed = 1f
         val modelKey = stream.voice.engineId
             .takeIf { PiperModelManager.isSupported(it) }
             ?: PiperModelManager.MODELS.first().key
@@ -404,18 +422,24 @@ class HttpReadAloudService : BaseReadAloudService(),
                 val speakText = text.replace(AppPattern.notReadAloudRegex, "")
                 if (speakText.isEmpty()) {
                     val sourceKey = sourceKeyForCue(routedVoice, cue, httpTts)
-                    createSilentSound(md5SpeakFileName(text, sourceKey = sourceKey))
+                    createSilentSound(
+                        md5SpeakFileName(text, sourceKey = sourceKey, rateToken = rateTokenFor(routedVoice)),
+                    )
                 } else if (!synthesizeSingleCueWithRetry(
                         routedVoice, cue, text,
                         textChapter = baseTextChapter(), httpTts = httpTts,
                     )
                 ) {
                     val sourceKey = sourceKeyForCue(routedVoice, cue, httpTts)
-                    createSilentSound(md5SpeakFileName(text, sourceKey = sourceKey))
+                    createSilentSound(
+                        md5SpeakFileName(text, sourceKey = sourceKey, rateToken = rateTokenFor(routedVoice)),
+                    )
                     AppLog.putDebug("HttpTTS段落合成失败: $text")
                 }
                 val sourceKey = sourceKeyForCue(routedVoice, cue, httpTts)
-                val fileName = md5SpeakFileName(text, sourceKey = sourceKey)
+                val fileName = md5SpeakFileName(
+                    text, sourceKey = sourceKey, rateToken = rateTokenFor(routedVoice),
+                )
                 filesReady[pendingIndex] = getSpeakFileAsMd5(fileName)
                 ready[pendingIndex]?.complete(Unit)
             }
@@ -430,6 +454,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                     sourceKey = sourceKeyForCue(
                         voiceForCue(playbackQueue, index, httpTts), cue = null, httpTts = httpTts,
                     ),
+                    rateToken = rateTokenFor(voiceForCue(playbackQueue, index, httpTts)),
                 )
             )
             val mediaItem = MediaItem.Builder()
@@ -582,6 +607,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                     val sourceKey = sourceKeyForCue(routedVoice, cue, httpTts)
                     val fileName = md5SpeakFileName(
                         content, prepared.textChapter, sourceKey = sourceKey,
+                        rateToken = rateTokenFor(routedVoice),
                     )
                     if (hasSpeakFile(fileName)) return@async
 
@@ -629,7 +655,9 @@ class HttpReadAloudService : BaseReadAloudService(),
         httpTts: HttpTTS,
     ): Boolean {
         val sourceKey = sourceKeyForCue(routedVoice, cue, httpTts)
-        val fileName = md5SpeakFileName(content, textChapter, sourceKey = sourceKey)
+        val fileName = md5SpeakFileName(
+            content, textChapter, sourceKey = sourceKey, rateToken = rateTokenFor(routedVoice),
+        )
         val speakText = content.replace(AppPattern.notReadAloudRegex, "")
         if (speakText.isEmpty()) {
             createSilentSound(fileName)
@@ -690,8 +718,6 @@ class HttpReadAloudService : BaseReadAloudService(),
                         AppLog.putDebug("Piper 缓存命中: $fileName")
                         true
                     } else {
-                        val globalRate = if (readAloudSettings.ttsFollowSys) 1f
-                        else (readAloudSettings.ttsSpeechRate + 5) / 10f
                         val modelKey = routedVoice.engineId
                             .takeIf { PiperModelManager.isSupported(it) }
                             ?: PiperModelManager.MODELS.first().key
@@ -704,7 +730,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                         piperTtsFileSynthesizer.synthesize(
                             text = speakText,
                             output = output,
-                            baseSpeed = globalRate,
+                            baseSpeed = 1f,
                             roleType = cueRoleType,
                             emotion = cue?.emotion.orEmpty(),
                             trailingSilenceMs = trailingSilenceMs,
@@ -1093,15 +1119,23 @@ class HttpReadAloudService : BaseReadAloudService(),
     /**
      * 生成音频文件名
      */
+    private fun rateTokenFor(routedVoice: ReadAloudVoice): String =
+        if (routedVoice.engineType == ReadAloudVoice.ENGINE_PIPER) {
+            "piper:${PiperProsodyRenderer.VERSION}"
+        } else {
+            speechRate.toString()
+        }
+
     private fun md5SpeakFileName(
         content: String,
         textChapter: TextChapter? = this.textChapter,
         httpTts: HttpTTS? = ReadAloud.httpTTS,
         sourceKey: String = httpTts?.url.orEmpty(),
+        rateToken: String = speechRate.toString(),
     ): String {
         val titleToUse = textChapter?.chapter?.title ?: ""
         return MD5Utils.md5Encode16(titleToUse) + "_" +
-                MD5Utils.md5Encode16("$sourceKey-|-$speechRate-|-$content")
+                MD5Utils.md5Encode16("$sourceKey-|-$rateToken-|-$content")
     }
 
     private fun Long?.orZero(): Long = this ?: 0L
@@ -1140,7 +1174,8 @@ class HttpReadAloudService : BaseReadAloudService(),
                         cueRoleType.storageValue
 
             ReadAloudVoice.ENGINE_PIPER ->
-                "piper:${routedVoice.id}:${routedVoice.revision}:${routedVoice.speakerId}"
+                "piper:${routedVoice.id}:${routedVoice.revision}:${routedVoice.speakerId}:" +
+                        PiperProsodyRenderer.VERSION
 
             else -> {
                 val itemHttpTts = routedVoice.engineId.toLongOrNull()
@@ -1322,6 +1357,7 @@ class HttpReadAloudService : BaseReadAloudService(),
         } else {
             downloadAndPlayAudios()
         }
+        applyPiperPlaybackSpeed()
     }
 
     override fun onPlaybackStateChanged(playbackState: Int) {
@@ -1339,6 +1375,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                 // 准备好
                 if (pause) return
                 exoPlayer.play()
+                applyPiperPlaybackSpeed()
                 upPlayPos()
             }
 
