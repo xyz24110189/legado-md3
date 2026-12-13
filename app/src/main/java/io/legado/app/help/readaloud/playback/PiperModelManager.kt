@@ -26,7 +26,6 @@ object PiperModelManager {
     )
 
     val MODELS = listOf(
-        PiperModel("xiao_ya", "小雅"),
         PiperModel("chaowen", "超雯"),
         PiperModel("baker", "Baker 播音女声", ModelKind.MATCHA),
     )

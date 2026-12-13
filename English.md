@@ -14,7 +14,7 @@
 (which itself is a fork of [Legado](https://github.com/gedoor/legado)).
 
 On top of the MD3 theme refactor, this project adds sherpa-onnx local TTS engine
-(Xiao Ya, Chao Wen, Baker voices), Jetpack Compose migration, and other branch-specific features.
+(Chao Wen and Baker voices), Jetpack Compose migration, and other branch-specific features.
 It is also gradually migrating from the traditional **View system** to **Jetpack Compose**, aiming
 to deliver a more modern, smooth, and consistent reading experience.
 

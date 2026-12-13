@@ -18,7 +18,7 @@ import io.legado.app.constant.AppLog
  * Piper (sherpa-onnx VITS/Matcha) 中文推理引擎。
  * 通过 sherpa-onnx Kotlin API 执行，输出 float32 PCM。
  */
-class PiperEngine(context: Context, modelKey: String) {
+class PiperEngine(context: Context, private val modelKey: String) {
 
     private val appContext = context.applicationContext
     private val tts: OfflineTts
@@ -43,9 +43,10 @@ class PiperEngine(context: Context, modelKey: String) {
         // 文本规范化规则（数字/日期/电话读法）：使用官方 TTS 引擎 demo 的做法——
         // 在 assetManager 模式下传 **asset 相对路径**（原生层经 AAssetManager 读取）。
         // 注意：绝对文件路径在此模式下会打开失败并导致不可捕获的原生崩溃（历史踩坑）。
-        val ruleFsts = assetNames
-            .filter { it.endsWith(".fst", ignoreCase = true) }
-            .sorted()
+        val ruleFsts = listOf("date.fst", "phone.fst", "number.fst")
+            .mapNotNull { name ->
+                assetNames.firstOrNull { it.equals(name, ignoreCase = true) }
+            }
             .joinToString(",") { "$assetModelDir/$it" }
 
         val kind = PiperModelManager.kindOf(modelKey)
@@ -72,10 +73,9 @@ class PiperEngine(context: Context, modelKey: String) {
             PiperModelManager.ModelKind.VITS_ESPEAK -> {
                 val onnxPath = "$assetModelDir/$onnxName"
                 val dictPath = "$assetModelDir/dict"
-                // vits-zh-hf 需要 lexicon + dictDir；普通 piper（小雅/超雯）使用 espeak-ng-data。
-                val isVitsZhHf = assetManager.list(dictPath) != null
-                AppLog.put("PiperEngine preflight kind=vits onnx=$onnxPath isVitsZhHf=$isVitsZhHf ruleFsts=$ruleFsts")
-                val vits = if (isVitsZhHf) {
+                val hasLexicon = assetNames.any { it.equals("lexicon.txt", ignoreCase = true) }
+                AppLog.put("PiperEngine preflight kind=vits onnx=$onnxPath hasLexicon=$hasLexicon ruleFsts=$ruleFsts")
+                val vits = if (hasLexicon) {
                     OfflineTtsVitsModelConfig(
                         model = onnxPath,
                         tokens = tokensPath,
@@ -171,10 +171,20 @@ class PiperEngine(context: Context, modelKey: String) {
         }.getOrDefault("写入诊断文件失败")
     }
 
+    private fun prepareText(text: String): String {
+        val normalized = PiperTextNormalizer.normalize(text)
+        val sanitized = PiperTextNormalizer.sanitize(normalized)
+        if (sanitized.removed.isNotEmpty()) {
+            AppLog.put("PiperEngine 丢弃不支持字符: ${sanitized.removed.take(50)}")
+        }
+        return sanitized.text
+    }
+
     /** 合成文本为 float32 samples（22050Hz），失败返回空。 */
     fun synthesize(text: String, speed: Float): FloatArray = runCatching {
+        val speechText = prepareText(text)
         val audio: GeneratedAudio = tts.generate(
-            text = text,
+            text = speechText,
             sid = 0,
             speed = speed.coerceIn(0.5f, 2.0f),
         )
@@ -193,8 +203,9 @@ class PiperEngine(context: Context, modelKey: String) {
         speed: Float,
         onChunk: (FloatArray) -> Int,
     ): FloatArray = runCatching {
+        val speechText = prepareText(text)
         tts.generateWithCallback(
-            text, 0, speed.coerceIn(0.5f, 2.0f), onChunk,
+            speechText, 0, speed.coerceIn(0.5f, 2.0f), onChunk,
         ).samples
     }.getOrElse {
         AppLog.put("PiperEngine synthesizeWithCallback failed: ${it.localizedMessage}", it)

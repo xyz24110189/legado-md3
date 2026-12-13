@@ -8,7 +8,7 @@
 > [!IMPORTANT]
 > **本仓库是 [HapeLee/legado-with-MD3](https://github.com/HapeLee/legado-with-MD3) 的非官方分支。**
 > 在此基础上进行了 Material Design 3 主题重构、Jetpack Compose 迁移、
-> sherpa-onnx 本地 TTS 引擎集成（小雅、超雯、Baker 三组音色）等修改。
+> sherpa-onnx 本地 TTS 引擎集成（超雯、Baker 两组音色）等修改。
 > 完整变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 📖 介绍

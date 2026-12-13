@@ -72,12 +72,12 @@ jobs:
 
       - name: Download Piper TTS models
         run: |
-          URL="https://github.com/xyz24110189/legado-md3/releases/download/deps-piper-v1/piper-assets-v1.tar.gz"
-          SHA="7531580426d0f4736f23360076eb6aeb0a7baf395c5bbef051729316be48218e"
-          curl -sSL -o /tmp/piper-assets-v1.tar.gz "$URL"
-          echo "$SHA  /tmp/piper-assets-v1.tar.gz" | sha256sum -c -
+          URL="https://github.com/xyz24110189/legado-md3/releases/download/deps-piper-v1/piper-assets-v2.tar.gz"
+          SHA="27655751624e4f50471c203ae115cbf4c5fa392dcab97ef78967cf592b8d17a2"
+          curl -sSL -o /tmp/piper-assets-v2.tar.gz "$URL"
+          echo "$SHA  /tmp/piper-assets-v2.tar.gz" | sha256sum -c -
           mkdir -p app/src/main/assets/piper
-          tar -xzf /tmp/piper-assets-v1.tar.gz -C app/src/main/assets/piper
+          tar -xzf /tmp/piper-assets-v2.tar.gz -C app/src/main/assets/piper
 
       - name: Build release APKs
         env:
