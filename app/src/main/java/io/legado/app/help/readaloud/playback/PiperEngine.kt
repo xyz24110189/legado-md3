@@ -177,7 +177,7 @@ class PiperEngine(context: Context, private val modelKey: String) {
         if (sanitized.removed.isNotEmpty()) {
             AppLog.put("PiperEngine 丢弃不支持字符: ${sanitized.removed.take(50)}")
         }
-        return sanitized.text
+        return PiperTextNormalizer.fixPolyphones(sanitized.text)
     }
 
     /** 合成文本为 float32 samples（22050Hz），失败返回空。 */

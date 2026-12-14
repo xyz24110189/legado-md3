@@ -135,5 +135,53 @@ class PiperTextNormalizerTest {
         assertEquals("你好世界", normalize("你好\u200B世界\uFEFF"))
     }
 
+    @Test
+    fun zhangVerbFormsUseZhangHomophone() {
+        assertEquals("他掌得真高", fix("他长得真高"))
+        assertEquals("掌着一双眼睛", fix("长着一双眼睛"))
+        assertEquals("掌满了青苔", fix("长满了青苔"))
+        assertEquals("掌不大", fix("长不大"))
+        assertEquals("掌起来", fix("长起来"))
+        assertEquals("掌到两米", fix("长到两米"))
+        assertEquals("掌高了", fix("长高了"))
+        assertEquals("掌胖了", fix("长胖了"))
+        assertEquals("掌壮了", fix("长壮了"))
+        assertEquals("掌熟了", fix("长熟了"))
+        assertEquals("掌齐了", fix("长齐了"))
+        assertEquals("掌好了", fix("长好了"))
+        assertEquals("掌大了", fix("长大了"))
+        assertEquals("掌肉", fix("长肉"))
+        assertEquals("掌知识", fix("长知识"))
+        assertEquals("掌见识", fix("长见识"))
+        assertEquals("掌本事", fix("长本事"))
+        assertEquals("掌记性", fix("长记性"))
+        assertEquals("掌个子", fix("长个子"))
+        assertEquals("掌身体", fix("长身体"))
+        assertEquals("掌斑", fix("长斑"))
+        assertEquals("掌痘", fix("长痘"))
+        assertEquals("掌皱纹", fix("长皱纹"))
+        assertEquals("掌草", fix("长草"))
+        assertEquals("掌疮", fix("长疮"))
+        assertEquals("掌瘤", fix("长瘤"))
+        assertEquals("掌公主", fix("长公主"))
+        assertEquals("掌姐", fix("长姐"))
+        assertEquals("掌嫂", fix("长嫂"))
+        assertEquals("掌媳", fix("长媳"))
+        assertEquals("掌孙女", fix("长孙女"))
+        assertEquals("掌外孙", fix("长外孙"))
+    }
+
+    @Test
+    fun changWordsAreNotTouchedByPolyphoneRule() {
+        assertEquals("长江", fix("长江"))
+        assertEquals("长城", fix("长城"))
+        assertEquals("身长", fix("身长"))
+        assertEquals("很长", fix("很长"))
+        assertEquals("长久", fix("长久"))
+        assertEquals("长治久安", fix("长治久安"))
+    }
+
     private fun normalize(text: String) = PiperTextNormalizer.normalize(text)
+
+    private fun fix(text: String) = PiperTextNormalizer.fixPolyphones(text)
 }

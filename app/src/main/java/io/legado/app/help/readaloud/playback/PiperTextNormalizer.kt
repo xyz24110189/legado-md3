@@ -142,6 +142,20 @@ object PiperTextNormalizer {
     private val REPEATED_PUNCTUATION = Regex("""([。！？!?，,、；;：:…])\1+""")
     private val ZERO_WIDTH = Regex("""[\u200B-\u200F\uFEFF\u2060]""")
 
+    private val ZHANG_VERB_CONTEXT = Regex(
+        """长(?=得|着|满|不?大|起来|到|高|胖|壮|熟|齐|好|肉|知识|见识|本事|记性|个子|身体|斑|痘|皱纹|草|疮|瘤|公主|姐|嫂|媳|孙女|外孙)"""
+    )
+    private const val ZHANG_HOMOPHONE = "掌"
+
+    /**
+     * 把「长」在能产动词后缀前的读音固定为 zhǎng（合成时用同音字「掌」）。
+     * 固定词（生长/长大/长辈/乡长等）由模型 lexicon 处理，这里只兜底词表外的组合。
+     */
+    fun fixPolyphones(text: String): String {
+        if (text.isEmpty()) return text
+        return ZHANG_VERB_CONTEXT.replace(text, ZHANG_HOMOPHONE)
+    }
+
     fun normalize(text: String): String {
         if (text.isEmpty()) return text
 
