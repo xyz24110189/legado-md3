@@ -32,8 +32,11 @@ description: Use when the app crashes (闪退) when switching or using built-in 
 
 ## 模型配置事实（勿再猜）
 
-- `xiao_ya` / `chaowen`：标准 piper（`.onnx.json` 里 `"espeak":{"voice":"zh"}`、pinyin），
-  配置 = model + tokens + `dataDir=espeak-ng-data`，**不需要** lexicon/dictDir
+- `chaowen`：标准 piper（`.onnx.json` 里 `"espeak":{"voice":"zh"}`、pinyin），目录自带
+  `lexicon.txt`（68058 条中文词、无 ASCII 词条）且没有 `dict/`。正确配置 =
+  model + tokens + **lexicon + `dataDir=espeak-ng-data`**：中文词条命中 lexicon，英文/生僻字
+  由 espeak 兜 OOV（原生库日志 `Use espeak-ng to handle the OOV`）。
+  只传 lexicon 不传 dataDir ⇒ 英文整词静音，这是实测过的坑。
 - `baker`：matcha-icefall-zh-baker（扩散声学模型 + Vocos 声码器），目录含**两个 onnx**
   （acoustic `model-steps-3.onnx` + `vocos-22khz-univ.onnx`），
   配置 = `OfflineTtsMatchaModelConfig(acousticModel, vocoder, lexicon, tokens)`，
@@ -53,6 +56,11 @@ description: Use when the app crashes (闪退) when switching or using built-in 
 NNAPI 初始化失败常是**原生崩溃**，catch 不到。自愈标记必须用 `SharedPreferences.commit()`
 （同步落盘）：`apply()` 是异步写，进程被 SIGABRT 杀死前很可能没落盘 ⇒ 标记丢失 ⇒
 下次启动又走 NNAPI 又崩 ⇒ "每次都崩"的假象。本项目已改为 commit()，勿改回。
+
+崩溃标记已改为按模型隔离：`bad_<modelKey>_<provider>`、`last_attempt_<modelKey>`。
+旧版本用的全局 `bad_<provider>` 会在启动时自动清除一次。
+所有候选都被禁用时 `PiperEngine` 抛 Java 异常（带 diag 路径），**不会再尝试原生初始化**；
+恢复入口是播放器-音色面板里的 GPU 加速开关（切换即清空所有模型标记）。
 
 ## Red Flags - 出现这些立刻停下回到取证
 
