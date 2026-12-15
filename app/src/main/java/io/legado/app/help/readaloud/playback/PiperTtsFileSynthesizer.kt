@@ -3,18 +3,22 @@ package io.legado.app.help.readaloud.playback
 import android.content.Context
 import io.legado.app.constant.AppLog
 import io.legado.app.domain.model.readaloud.SpeechRoleType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.RandomAccessFile
 
 /**
  * Piper 合成输出 WAV 文件，供 HttpReadAloudService 的 ExoPlayer 播放。
  *
- * 引擎实例由进程级 [PiperEnginePool] 持有（跨服务销毁重建复用），
- * 这里只用 [Semaphore] 限制合成并发，避免多个推理请求叠加内存/CPU 压力。
+ * - 「同一引擎不可重入」的互斥在进程级 [PiperEnginePool]（sherpa 的 OfflineTts 非线程安全）；
+ *   这里的 [semaphore] 只做节流：同一时刻只跑一个合成任务，避免 CPU/内存叠加。
+ * - 流式与非流式都经过 [PiperProsodyRenderer]，保证「首段流式」与「缓存复用」听起来一致。
  */
 class PiperTtsFileSynthesizer(
     context: Context,
@@ -49,11 +53,13 @@ class PiperTtsFileSynthesizer(
                         AppLog.put("PiperTtsFileSynthesizer: 空采样 text='${text.take(50)}'")
                         return@runCatching false
                     }
-                    output.parentFile?.mkdirs()
-                    val wav = WavCodec.pcm16ToWav(WavCodec.floatToPcm16(samples), sampleRate)
-                    output.writeBytes(wav)
-                    output.length() > 0L
+                    WavCodec.writeWavAtomically(
+                        target = output,
+                        pcm = WavCodec.floatToPcm16(samples),
+                        sampleRate = sampleRate,
+                    )
                 }.getOrElse {
+                    if (it is CancellationException) throw it
                     AppLog.put("PiperTtsFileSynthesizer: 合成异常 ${it.localizedMessage}", it)
                     false
                 }
@@ -61,21 +67,21 @@ class PiperTtsFileSynthesizer(
         }
     }
 
-    /**
-     * 原有的引擎生命周期随服务销毁而结束；现由进程级 [PiperEnginePool] 管理，
-     * 服务停止不再释放引擎，下次朗读免去数秒的模型重新加载。
-     */
-    suspend fun close() {
-    }
+    /** 引擎生命周期归进程级池管理，这里无需释放。 */
+    suspend fun close() = Unit
 
     /**
-     * 流式合成：每个回调块写成独立 WAV（已知长度），并合并写入完整缓存文件。
+     * 流式合成：按韵律层切子句，逐子句流式产出 PCM，子句间/句末插入静音块，
+     * 同时用临时文件 + rename 写出完整缓存（不会产生半截文件）。
      * onChunk 在 IO 线程同步回调，必须快速返回（通常投递到队列即可）。
      * 返回 true 表示至少产出一个块且完整缓存写成功。
      */
     suspend fun synthesizeStreaming(
         text: String,
-        speed: Float,
+        roleType: SpeechRoleType,
+        emotion: String,
+        baseSpeed: Float,
+        trailingSilenceMs: Int,
         modelKey: String,
         chunkDir: File,
         fullOutput: File,
@@ -84,47 +90,113 @@ class PiperTtsFileSynthesizer(
         withContext(Dispatchers.IO) {
             PiperEnginePool.withEngine(appContext, modelKey) { engine ->
                 runCatching {
-                    chunkDir.mkdirs()
-                    val sampleRate = engine.sampleRate()
-                    val merged = java.io.ByteArrayOutputStream()
-                    var index = 0
-                    val callback = PiperChunkCallback { samples ->
-                        try {
-                            val pcm = WavCodec.floatToPcm16(samples)
-                            val chunkFile = File(chunkDir, "chunk_${index}.wav")
-                            chunkFile.writeBytes(WavCodec.pcm16ToWav(pcm, sampleRate))
-                            merged.write(pcm)
-                            val current = index
-                            index++
-                            onChunk(current, chunkFile)
-                            1
-                        } catch (t: Throwable) {
-                            AppLog.put("PiperStreaming chunk failed: ${t.localizedMessage}", t)
-                            0
-                        }
-                    }
-                    val produced = engine.synthesizeWithCallback(text, speed, callback)
-                    if (index <= 0) {
-                        runCatching { fullOutput.delete() }
-                        return@runCatching false
-                    }
-                    ensureActive()
-                    val mergedBytes = merged.toByteArray()
-                    if (produced.size * 2 != mergedBytes.size) {
-                        AppLog.put(
-                            "PiperStreaming incomplete: merged=${mergedBytes.size} produced=${produced.size * 2}"
-                        )
-                        runCatching { fullOutput.delete() }
-                        return@runCatching false
-                    }
-                    fullOutput.parentFile?.mkdirs()
-                    fullOutput.writeBytes(WavCodec.pcm16ToWav(mergedBytes, sampleRate))
-                    true
+                    streamClauses(
+                        engine = engine,
+                        text = text,
+                        roleType = roleType,
+                        emotion = emotion,
+                        baseSpeed = baseSpeed,
+                        trailingSilenceMs = trailingSilenceMs,
+                        chunkDir = chunkDir,
+                        fullOutput = fullOutput,
+                        onChunk = onChunk,
+                    )
                 }.getOrElse {
+                    if (it is CancellationException) throw it
                     AppLog.put("PiperStreaming failed: ${it.localizedMessage}", it)
                     false
                 }
             } ?: false
         }
+    }
+
+    private suspend fun streamClauses(
+        engine: PiperEngine,
+        text: String,
+        roleType: SpeechRoleType,
+        emotion: String,
+        baseSpeed: Float,
+        trailingSilenceMs: Int,
+        chunkDir: File,
+        fullOutput: File,
+        onChunk: (index: Int, file: File) -> Unit,
+    ): Boolean {
+        val clauses = PiperProsodyRenderer.splitClauses(text)
+        if (clauses.isEmpty()) return false
+        chunkDir.mkdirs()
+        val sampleRate = engine.sampleRate()
+        val tmp = File(fullOutput.absolutePath + ".tmp")
+        tmp.parentFile?.mkdirs()
+
+        var index = 0
+        var emitted = 0
+        var writeFailed = false
+
+        val complete = try {
+            RandomAccessFile(tmp, "rw").use { full ->
+                full.setLength(0)
+                full.write(ByteArray(WavCodec.WAV_HEADER_SIZE))
+
+                fun emit(samples: FloatArray) {
+                    val pcm = WavCodec.floatToPcm16(samples)
+                    full.write(pcm)
+                    val chunk = File(chunkDir, "chunk_${index}.wav")
+                    chunk.writeBytes(WavCodec.pcm16ToWav(pcm, sampleRate))
+                    onChunk(index, chunk)
+                    index++
+                    emitted++
+                }
+
+                for ((clauseIndex, clause) in clauses.withIndex()) {
+                    currentCoroutineContext().ensureActive()
+                    val before = emitted
+                    val callback = PiperChunkCallback { samples ->
+                        try {
+                            emit(samples)
+                            1
+                        } catch (t: Throwable) {
+                            AppLog.put("PiperStreaming chunk failed: ${t.localizedMessage}", t)
+                            writeFailed = true
+                            0
+                        }
+                    }
+                    engine.synthesizeWithCallback(
+                        clause,
+                        PiperProsodyRenderer.speedFor(clause, roleType, emotion, baseSpeed),
+                        callback,
+                    )
+                    if (writeFailed) return@use false
+                    if (emitted == before) {
+                        AppLog.put("PiperStreaming 子句无音频，放弃整段: '${clause.take(30)}'")
+                        return@use false
+                    }
+                    val gapMs = if (clauseIndex < clauses.lastIndex) {
+                        PiperProsodyRenderer.silenceMsFor(clause)
+                    } else {
+                        trailingSilenceMs
+                    }
+                    if (gapMs > 0) {
+                        emit(PiperProsodyRenderer.silenceSamples(gapMs, sampleRate))
+                    }
+                }
+                val dataBytes = (full.length() - WavCodec.WAV_HEADER_SIZE).toInt()
+                WavCodec.writeWavHeader(full, sampleRate, dataBytes)
+                true
+            }
+        } catch (t: Throwable) {
+            tmp.delete()
+            throw t
+        }
+
+        if (!complete) {
+            tmp.delete()
+            return false
+        }
+        runCatching { fullOutput.delete() }
+        if (!tmp.renameTo(fullOutput)) {
+            tmp.copyTo(fullOutput, overwrite = true)
+            tmp.delete()
+        }
+        return true
     }
 }

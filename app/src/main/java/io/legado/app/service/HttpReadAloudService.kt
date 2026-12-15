@@ -311,6 +311,9 @@ class HttpReadAloudService : BaseReadAloudService(),
         val text: String,
         val speakText: String,
         val voice: ReadAloudVoice,
+        val roleType: SpeechRoleType,
+        val emotion: String,
+        val trailingSilenceMs: Int,
         val fileName: String,
         val cacheFile: File,
     )
@@ -333,13 +336,27 @@ class HttpReadAloudService : BaseReadAloudService(),
         val text = cuePlaybackText(index)
         val speakText = text.replace(AppPattern.notReadAloudRegex, "")
         if (speakText.isEmpty()) return null
+        val cue = playbackQueue.cues.getOrNull(index)
         val voice = voiceForCue(playbackQueue, index, httpTts)
         if (voice.engineType != ReadAloudVoice.ENGINE_PIPER) return null
-        val sourceKey = sourceKeyForCue(voice, playbackQueue.cues.getOrNull(index), httpTts)
+        // 与 synthesizeSingleCue 一致：上面已排除 ttsParagraphInterval > 0，句末静音按文本/角色给。
+        val roleType = cue?.roleType ?: SpeechRoleType.Unknown
+        val trailingSilenceMs = PiperProsodyRenderer.trailingSilenceMsFor(speakText, roleType)
+        val sourceKey = sourceKeyForCue(voice, cue, httpTts)
         val fileName = md5SpeakFileName(text, sourceKey = sourceKey, rateToken = rateTokenFor(voice))
         val cacheFile = getSpeakFileAsMd5(fileName)
         if (cacheFile.isFile && cacheFile.length() > WAV_HEADER_SIZE) return null
-        return FirstCueStream(index, text, speakText, voice, fileName, cacheFile)
+        return FirstCueStream(
+            cueIndex = index,
+            text = text,
+            speakText = speakText,
+            voice = voice,
+            roleType = roleType,
+            emotion = cue?.emotion.orEmpty(),
+            trailingSilenceMs = trailingSilenceMs,
+            fileName = fileName,
+            cacheFile = cacheFile,
+        )
     }
 
     private suspend fun CoroutineScope.streamFirstCue(stream: FirstCueStream) {
@@ -347,8 +364,7 @@ class HttpReadAloudService : BaseReadAloudService(),
         streamingEndedGuard = true
         val chunkDir = File(File(cacheDir, "piper_stream"), "${stream.cueIndex}_${System.nanoTime()}")
         streamChunkDirs[stream.cueIndex] = chunkDir
-        // 首句流式保持 1×，用户语速由播放器承担（与缓存命名一致）。
-        val speed = 1f
+        // 首句流式与缓存复用走同一条韵律管线；语速恒为 1×，用户语速由播放器 setPlaybackSpeed 承担。
         val modelKey = stream.voice.engineId
             .takeIf { PiperModelManager.isSupported(it) }
             ?: PiperModelManager.MODELS.first().key
@@ -366,7 +382,10 @@ class HttpReadAloudService : BaseReadAloudService(),
         }
         val ok = piperTtsFileSynthesizer.synthesizeStreaming(
             text = stream.speakText,
-            speed = speed,
+            roleType = stream.roleType,
+            emotion = stream.emotion,
+            baseSpeed = 1f,
+            trailingSilenceMs = stream.trailingSilenceMs,
             modelKey = modelKey,
             chunkDir = chunkDir,
             fullOutput = stream.cacheFile,

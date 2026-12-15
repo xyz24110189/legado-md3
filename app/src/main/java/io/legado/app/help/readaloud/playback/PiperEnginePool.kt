@@ -43,11 +43,12 @@ object PiperEnginePool {
     /**
      * 借出引擎执行 [block]，结束后自动释放引用计数并触发空闲淘汰。
      * 初始化失败或已被标记为坏引擎时返回 null（不抛异常）。
+     * [block] 声明为 suspend：流式合成需要在子句之间检查协程取消。
      */
     suspend fun <T> withEngine(
         context: Context,
         key: String,
-        block: (PiperEngine) -> T,
+        block: suspend (PiperEngine) -> T,
     ): T? {
         val appContext = context.applicationContext
         val engine = acquire(appContext, key) ?: return null

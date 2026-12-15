@@ -39,7 +39,10 @@ class PiperStreamingSynthesizerTest {
         val ok = kotlinx.coroutines.runBlocking {
             synthesizer.synthesizeStreaming(
                 text = text,
-                speed = 1f,
+                roleType = io.legado.app.domain.model.readaloud.SpeechRoleType.Unknown,
+                emotion = "",
+                baseSpeed = 1f,
+                trailingSilenceMs = 0,
                 modelKey = modelKey,
                 chunkDir = chunkDir,
                 fullOutput = fullOutput,
