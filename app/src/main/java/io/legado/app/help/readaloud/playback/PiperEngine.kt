@@ -38,7 +38,13 @@ class PiperEngine(context: Context, private val modelKey: String) {
             ?: throw IllegalArgumentException("Piper 模型缺失: $modelKey")
         val tokensPath = "$assetModelDir/tokens.txt"
         val espeakPath = "piper/${PiperModelManager.ESPEAK_DATA}"
-        val lexiconPath = "$assetModelDir/lexicon.txt"
+        // 多音字修正词表以独立 asset 提供（piper_lexicon/<model>.txt），不依赖未入库的模型目录，
+        // 因此 CI/正式发布也能带上修正。存在时优先使用；assetManager 模式只接受 asset 相对路径。
+        val patchedLexiconPath = "piper_lexicon/$modelKey.txt"
+        val hasPatchedLexicon = runCatching {
+            assetManager.list("piper_lexicon")?.any { it.equals("$modelKey.txt", ignoreCase = true) } == true
+        }.getOrDefault(false)
+        val lexiconPath = if (hasPatchedLexicon) patchedLexiconPath else "$assetModelDir/lexicon.txt"
 
         // 文本规范化规则（数字/日期/电话读法）：使用官方 TTS 引擎 demo 的做法——
         // 在 assetManager 模式下传 **asset 相对路径**（原生层经 AAssetManager 读取）。
@@ -73,8 +79,8 @@ class PiperEngine(context: Context, private val modelKey: String) {
             PiperModelManager.ModelKind.VITS_ESPEAK -> {
                 val onnxPath = "$assetModelDir/$onnxName"
                 val dictPath = "$assetModelDir/dict"
-                val hasLexicon = assetNames.any { it.equals("lexicon.txt", ignoreCase = true) }
-                AppLog.put("PiperEngine preflight kind=vits onnx=$onnxPath hasLexicon=$hasLexicon ruleFsts=$ruleFsts")
+                val hasLexicon = hasPatchedLexicon || assetNames.any { it.equals("lexicon.txt", ignoreCase = true) }
+                AppLog.put("PiperEngine preflight kind=vits onnx=$onnxPath hasLexicon=$hasLexicon patchedLexicon=$hasPatchedLexicon ruleFsts=$ruleFsts")
                 val vits = if (hasLexicon) {
                     OfflineTtsVitsModelConfig(
                         model = onnxPath,

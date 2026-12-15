@@ -46,6 +46,7 @@ cmd /c ".\gradlew.bat assembleAppRelease -Pksp.incremental=false"
 - 签名只在存在 `RELEASE_STORE_FILE` 属性时启用；本地库为 `D:\Users\xyz24\legado_release_new.jks`（alias `legado`）。换签名后覆盖安装前必须卸载旧版。
 - 为 CI 特意入库、**勿删勿重新 ignore** 的二进制：`gradle/wrapper/gradle-wrapper.jar`、`app/cronetlib/*.jar`、`app/libs/sherpa-onnx-1.13.8.aar`。
 - **未入库**的大文件：`app/src/main/assets/piper/`（TTS 模型，~267MB，本地需自备，release 构建必需）、`sherpa-onnx-models/`（上游源码+模型副本，仅参考，不属于本工程）。
+- **已入库**的多音字修正词表：`app/src/main/assets/piper_lexicon/{chaowen,baker}.txt`；`PiperEngine` 检测到即优先使用（CI 发布同样生效），模型目录缺失也不影响。
 
 ## CI/CD（GitHub Actions）
 
