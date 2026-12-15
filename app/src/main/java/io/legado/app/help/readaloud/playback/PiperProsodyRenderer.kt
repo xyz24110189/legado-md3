@@ -20,7 +20,11 @@ object PiperProsodyRenderer {
     private val STRONG_BREAKS = charArrayOf('。', '！', '？', '!', '?', '…', '；', ';', '—')
     private val SECONDARY_BREAKS = charArrayOf('，', ',', '、', '：', ':')
     private val CLOSING_QUOTES = charArrayOf('”', '’', '"', '』', '」', '）', ')')
-    private const val MAX_CLAUSE_CHARS = 120
+    /**
+     * 单个子句的最大字数。VITS 对长句语调会发平，且首块回调延迟随字数线性增长；
+     * 60 字在「停顿自然」与「推理次数/首声延迟」之间更平衡。
+     */
+    private const val MAX_CLAUSE_CHARS = 60
 
     /** 按强标点把文本切成子句，标点保留在子句末尾。 */
     fun splitClauses(text: String): List<String> {
@@ -117,6 +121,10 @@ object PiperProsodyRenderer {
         return speed.coerceIn(0.5f, 2.0f)
     }
 
+    /** 生成 [ms] 毫秒的静音 PCM（float32），供流式合成插入子句间停顿。 */
+    fun silenceSamples(ms: Int, sampleRate: Int): FloatArray =
+        FloatArray(msToSamples(ms, sampleRate))
+
     /**
      * 合成整段文本：逐子句调用 [synthesize] 取 PCM，按标点插入子句间静音，
      * 末尾按需追加 [trailingSilenceMs]，拼接为一个 FloatArray。
@@ -141,18 +149,18 @@ object PiperProsodyRenderer {
                 total += samples.size
             }
             if (index < clauses.lastIndex) {
-                val silence = msToSamples(silenceMsFor(clause), sampleRate)
-                if (silence > 0) {
-                    pieces.add(FloatArray(silence))
-                    total += silence
+                val silence = silenceSamples(silenceMsFor(clause), sampleRate)
+                if (silence.isNotEmpty()) {
+                    pieces.add(silence)
+                    total += silence.size
                 }
             }
         }
         if (trailingSilenceMs > 0) {
-            val silence = msToSamples(trailingSilenceMs, sampleRate)
-            if (silence > 0) {
-                pieces.add(FloatArray(silence))
-                total += silence
+            val silence = silenceSamples(trailingSilenceMs, sampleRate)
+            if (silence.isNotEmpty()) {
+                pieces.add(silence)
+                total += silence.size
             }
         }
         if (total == 0) return FloatArray(0)

@@ -81,4 +81,18 @@ class PiperProsodyRendererTest {
         val sad = PiperProsodyRenderer.speedFor("好。", SpeechRoleType.Narrator, "sad", 1f)
         assertTrue(sad < base)
     }
+
+    @Test
+    fun `silence samples convert milliseconds`() {
+        assertEquals(300, PiperProsodyRenderer.silenceSamples(300, 1000).size)
+        assertEquals(0, PiperProsodyRenderer.silenceSamples(0, 1000).size)
+    }
+
+    @Test
+    fun `long clause is split to at most 60 chars`() {
+        val text = "一二三四五六七八九十".repeat(7) + "，结尾。"
+        val clauses = PiperProsodyRenderer.splitClauses(text)
+        assertTrue("clauses=$clauses", clauses.size >= 2)
+        assertTrue("clauses=$clauses", clauses.all { it.length <= 60 })
+    }
 }
