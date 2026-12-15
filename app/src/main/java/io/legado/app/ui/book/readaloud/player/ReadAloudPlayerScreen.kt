@@ -132,6 +132,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
 import top.yukonga.miuix.kmp.blur.BlurBlendMode
 import top.yukonga.miuix.kmp.blur.BlurColors
@@ -1105,19 +1106,24 @@ private fun PiperModelPicker(
                 }
             }
         }
-        PiperEngineOptions()
+        PiperEngineOptions(currentModel = current)
     }
 }
 
 /**
  * Piper 引擎选项：GPU(NNAPI) 加速开关 + 当前实际生效的推理后端展示。
- * NNAPI 默认关闭（部分设备初始化即原生崩溃）；开启后若崩溃会被自动禁用并回退。
+ * NNAPI 默认关闭（部分设备初始化即原生崩溃）；切换开关会清除崩溃标记并重新探测。
  */
 @Composable
-private fun PiperEngineOptions() {
+private fun PiperEngineOptions(currentModel: String) {
     val context = LocalContext.current
     var nnapiEnabled by remember { mutableStateOf(PiperEngine.isNnapiEnabled(context)) }
     var providerUsed by remember { mutableStateOf(PiperEngine.lastProviderUsed) }
+
+    // 引擎可能刚在别处（首次合成 / 切模型）加载完，进面板或切模型时同步一次真实后端。
+    LaunchedEffect(currentModel) {
+        providerUsed = PiperEngine.lastProviderUsed
+    }
 
     Row(
         modifier = Modifier
@@ -1145,14 +1151,14 @@ private fun PiperEngineOptions() {
             checked = nnapiEnabled,
             onCheckedChange = { enabled ->
                 nnapiEnabled = enabled
+                // 开关同时会清空所有模型的崩溃标记，等于"重新探测一次"。
                 PiperEngine.setNnapiEnabled(context, enabled)
-                if (enabled) {
-                    // 开启后预热一次以立即探测 NNAPI 是否可用；若崩溃，下次启动会自动禁用
+                if (enabled && currentModel.isNotBlank()) {
                     CoroutineScope(Dispatchers.IO).launch {
-                        PiperModelManager.MODELS.firstOrNull()?.key?.let { key ->
-                            PiperEnginePool.prewarm(context, key)
+                        PiperEnginePool.prewarm(context, currentModel)
+                        withContext(Dispatchers.Main) {
+                            providerUsed = PiperEngine.lastProviderUsed
                         }
-                        providerUsed = PiperEngine.lastProviderUsed
                     }
                 }
             },
