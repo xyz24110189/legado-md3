@@ -38,8 +38,10 @@ class PiperEngine(context: Context, private val modelKey: String) {
             ?: throw IllegalArgumentException("Piper 模型缺失: $modelKey")
         val tokensPath = "$assetModelDir/tokens.txt"
         val espeakPath = "piper/${PiperModelManager.ESPEAK_DATA}"
-        // 多音字修正词表以独立 asset 提供（piper_lexicon/<model>.txt），不依赖未入库的模型目录，
-        // 因此 CI/正式发布也能带上修正。存在时优先使用；assetManager 模式只接受 asset 相对路径。
+        // 多音字词表以独立 asset 提供（piper_lexicon/<model>.txt），存在时优先使用。
+        // 当前内容与模型自带的 lexicon.txt 完全一致（SHA256 相同），留在 APK 的作用是：
+        // 以后要改多音字词条时，不必重建 235MB 的模型包也能随 APK 发布。
+        // assetManager 模式只接受 asset 相对路径，传绝对路径会原生崩溃。
         val patchedLexiconPath = "piper_lexicon/$modelKey.txt"
         val hasPatchedLexicon = runCatching {
             assetManager.list("piper_lexicon")?.any { it.equals("$modelKey.txt", ignoreCase = true) } == true
@@ -54,6 +56,16 @@ class PiperEngine(context: Context, private val modelKey: String) {
                 assetNames.firstOrNull { it.equals(name, ignoreCase = true) }
             }
             .joinToString(",") { "$assetModelDir/$it" }
+
+        // espeak 数据目录 / jieba 词典目录都在 assets 里。AssetManager.list 对不存在的目录返回空数组，
+        // 不是 null；只有确认非空才传路径，避免原生层拿到坏路径（历史踩坑：SIGABRT）。
+        val hasEspeak = runCatching {
+            assetManager.list(espeakPath)?.isNotEmpty() == true
+        }.getOrDefault(false)
+        val dictPath = "$assetModelDir/dict"
+        val hasDict = runCatching {
+            assetManager.list(dictPath)?.isNotEmpty() == true
+        }.getOrDefault(false)
 
         val kind = PiperModelManager.kindOf(modelKey)
         val numThreads = PiperModelManager.numThreadsOf(modelKey)
@@ -78,25 +90,37 @@ class PiperEngine(context: Context, private val modelKey: String) {
 
             PiperModelManager.ModelKind.VITS_ESPEAK -> {
                 val onnxPath = "$assetModelDir/$onnxName"
-                val dictPath = "$assetModelDir/dict"
-                val hasLexicon = hasPatchedLexicon || assetNames.any { it.equals("lexicon.txt", ignoreCase = true) }
-                AppLog.put("PiperEngine preflight kind=vits onnx=$onnxPath hasLexicon=$hasLexicon patchedLexicon=$hasPatchedLexicon ruleFsts=$ruleFsts")
+                val hasLexicon = hasPatchedLexicon ||
+                    assetNames.any { it.equals("lexicon.txt", ignoreCase = true) }
+                AppLog.put(
+                    "PiperEngine preflight kind=vits onnx=$onnxPath hasLexicon=$hasLexicon " +
+                        "hasEspeak=$hasEspeak hasDict=$hasDict lexicon=$lexiconPath ruleFsts=$ruleFsts"
+                )
+                // 有 lexicon 时也保留 dataDir：中文词条命中 lexicon，英文/生僻字由 espeak 兜住
+                // （sherpa 的 PiperPhonemizeLexicon：Use espeak-ng to handle the OOV）。
+                // 只传 lexicon 会让英文变成静音，因为模型 lexicon 里没有任何 ASCII 词条。
                 val vits = if (hasLexicon) {
                     OfflineTtsVitsModelConfig(
                         model = onnxPath,
-                        tokens = tokensPath,
                         lexicon = lexiconPath,
-                        dictDir = dictPath,
+                        tokens = tokensPath,
+                        dataDir = if (hasEspeak) espeakPath else "",
+                        dictDir = if (hasDict) dictPath else "",
                     )
                 } else {
                     OfflineTtsVitsModelConfig(
                         model = onnxPath,
                         tokens = tokensPath,
-                        dataDir = espeakPath,
+                        dataDir = if (hasEspeak) espeakPath else "",
                     )
                 }
                 val factory = { provider: String ->
-                    OfflineTtsModelConfig(vits = vits, numThreads = numThreads, debug = false, provider = provider)
+                    OfflineTtsModelConfig(
+                        vits = vits,
+                        numThreads = numThreads,
+                        debug = false,
+                        provider = provider,
+                    )
                 }
                 factory
             }
