@@ -2,9 +2,14 @@ package io.legado.app.help.readaloud.playback
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.file.Files
 
 class WavCodecTest {
 
@@ -39,5 +44,37 @@ class WavCodecTest {
         assertEquals(16, buf.getShort(34).toInt())
         assertEquals(pcm.size, buf.getInt(40))
         assertArrayEquals(pcm, wav.copyOfRange(44, wav.size))
+    }
+
+    @Test
+    fun writeWavAtomically_producesPlayableFileAndNoTemp() {
+        val dir = Files.createTempDirectory("wavcodec").toFile()
+        val target = File(dir, "out.wav")
+        val pcm = byteArrayOf(1, 2, 3, 4)
+        try {
+            assertTrue(WavCodec.writeWavAtomically(target, pcm, 8000))
+            assertArrayEquals(WavCodec.pcm16ToWav(pcm, 8000), target.readBytes())
+            assertFalse(File(target.absolutePath + ".tmp").exists())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun writeWavHeader_patchesSizeFields() {
+        val dir = Files.createTempDirectory("wavheader").toFile()
+        val target = File(dir, "stream.wav")
+        try {
+            target.writeBytes(ByteArray(WavCodec.WAV_HEADER_SIZE) + ByteArray(6))
+            RandomAccessFile(target, "rw").use { raf ->
+                WavCodec.writeWavHeader(raf, 22050, 6)
+            }
+            val buf = ByteBuffer.wrap(target.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
+            assertEquals(36 + 6, buf.getInt(4))
+            assertEquals(6, buf.getInt(40))
+            assertEquals(22050, buf.getInt(24))
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }
