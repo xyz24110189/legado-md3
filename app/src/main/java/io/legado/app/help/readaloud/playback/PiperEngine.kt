@@ -103,37 +103,50 @@ class PiperEngine(context: Context, private val modelKey: String) {
         }
         val preflight = "kind=$kind model=$modelKey"
 
-        // provider 选择：优先 NNAPI（GPU/DSP/NPU），其次 XNNPACK（CPU 优化、稳定快速），最后 CPU。
-        // NNAPI 在部分设备/模拟器上初始化会触发原生崩溃（不可被 Java 捕获），无法用 try/catch 回退。
-        // 这里用 SharedPreferences 做“崩溃自愈”：若上次尝试某 provider 时进程崩溃（标记未清除），
-        // 下次启动将其永久禁用，自动回退到更稳定的 provider（如 XNNPACK），避免反复崩溃。
-        val prefs = appContext.getSharedPreferences("piper_tts_providers", Context.MODE_PRIVATE)
-        val lastAttempt = prefs.getString("last_attempt", null)
+        // provider 选择：优先 NNAPI（GPU/DSP/NPU），其次 XNNPACK（CPU 优化），最后 CPU。
+        // NNAPI 在部分设备上初始化会原生崩溃（Java try/catch 拦不住），这里用 SharedPreferences 做崩溃自愈：
+        // 尝试前写 last_attempt_<model>，成功后清除；下次发现标记仍在 ⇒ 上次是原生崩溃 ⇒ 禁用该 provider。
+        // 标记按【模型】隔离：chaowen 在 NNAPI 崩过，不应牵连 baker 继续用 NNAPI。
+        val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        // 旧版本用的是全局 key（bad_<provider> / last_attempt），会跨模型串味，迁移时直接清掉。
+        runCatching {
+            val legacy = prefs.all.keys.filter {
+                it == "last_attempt" ||
+                    it == "bad_nnapi" || it == "bad_xnnpack" || it == "bad_cpu"
+            }
+            if (legacy.isNotEmpty()) {
+                val editor = prefs.edit()
+                legacy.forEach { editor.remove(it) }
+                editor.commit()
+            }
+        }
+        val attemptKey = "last_attempt_$modelKey"
+        fun badKey(provider: String) = "bad_${modelKey}_$provider"
+
+        val lastAttempt = prefs.getString(attemptKey, null)
         if (lastAttempt != null) {
-            prefs.edit().putBoolean("bad_$lastAttempt", true).commit()
-            prefs.edit().remove("last_attempt").commit()
-            AppLog.put("PiperEngine 检测到 provider=$lastAttempt 上次原生崩溃，已自动禁用")
+            prefs.edit().putBoolean(badKey(lastAttempt), true).remove(attemptKey).commit()
+            AppLog.put("PiperEngine 检测到 provider=$lastAttempt 上次原生崩溃，已禁用 model=$modelKey")
         }
         val isEmulator = Build.FINGERPRINT.contains("generic", true) ||
             Build.MODEL.contains("Emulator", true) ||
             Build.MODEL.contains("Android SDK", true)
-        // NNAPI（GPU）默认关闭：部分设备初始化即原生崩溃。用户可在播放器里显式开启，
-        // 开启后若崩溃仍会被下面的自愈机制标记并禁用。
+        // NNAPI（GPU）默认关闭：部分设备初始化即原生崩溃。用户可在播放器里显式开启。
         val nnapiEnabled = isNnapiEnabled(appContext)
         if (!nnapiEnabled) {
             AppLog.put("PiperEngine NNAPI(GPU) 未启用，跳过（可在播放器 GPU 加速开关中开启）")
         }
-        val wanted = listOf("nnapi", "xnnpack", "cpu")
-        val candidates = wanted.filter {
-            !prefs.getBoolean("bad_$it", false) && !(it == "nnapi" && (!nnapiEnabled || isEmulator))
-        }
+        val badProviders = PiperProviderPolicy.ALL
+            .filter { prefs.getBoolean(badKey(it), false) }
+            .toSet()
+        val candidates = PiperProviderPolicy.candidates(nnapiEnabled, isEmulator, badProviders)
 
         val failures = mutableListOf<String>()
         var usedProvider = "cpu"
         val ttsInstance = run {
             for (provider in candidates) {
                 try {
-                    prefs.edit().putString("last_attempt", provider).commit()
+                    prefs.edit().putString(attemptKey, provider).commit()
                     val config = OfflineTtsConfig(
                         model = modelConfigFactory(provider),
                         ruleFsts = ruleFsts,
@@ -141,11 +154,11 @@ class PiperEngine(context: Context, private val modelKey: String) {
                     )
                     AppLog.put("PiperEngine init 尝试 provider=$provider model=$modelKey")
                     val tt = OfflineTts(assetManager = assetManager, config = config)
-                    prefs.edit().remove("last_attempt").commit()
+                    prefs.edit().remove(attemptKey).commit()
                     usedProvider = provider
                     return@run tt
                 } catch (e: Throwable) {
-                    prefs.edit().remove("last_attempt").commit()
+                    prefs.edit().remove(attemptKey).commit()
                     val detail = "provider=$provider: ${e.message}\n${e.stackTraceToString().take(2000)}"
                     failures.add(detail)
                     AppLog.put("PiperEngine $detail", e)
@@ -154,10 +167,19 @@ class PiperEngine(context: Context, private val modelKey: String) {
             null
         }
         val ok = ttsInstance ?: run {
-            val summary = failures.joinToString("\n")
-            val diagPath = writeDiag(appContext, preflight, summary)
-            val firstLine = failures.firstOrNull()?.lineSequence()?.firstOrNull() ?: "unknown"
-            val msg = "Piper 初始化失败[$preflight] 首错: ${firstLine.take(120)} 详情见 $diagPath"
+            val detail = if (candidates.isEmpty()) {
+                "所有推理后端均被崩溃自愈禁用（${PiperProviderPolicy.ALL.joinToString()}）。" +
+                    "在播放器-音色面板把 GPU 加速开关切换一次即可清除标记并重新探测。"
+            } else {
+                failures.joinToString("\n")
+            }
+            val diagPath = writeDiag(appContext, preflight, detail)
+            val firstLine = failures.firstOrNull()
+                ?.lineSequence()
+                ?.firstOrNull()
+                ?.take(120)
+                ?: "所有后端已被禁用"
+            val msg = "Piper 初始化失败[$preflight] $firstLine 详情见 $diagPath"
             AppLog.put(msg, toast = true)
             throw IllegalArgumentException(msg)
         }
@@ -236,18 +258,20 @@ class PiperEngine(context: Context, private val modelKey: String) {
                 .getBoolean("nnapi_enabled", false)
 
         /**
-         * 开关 NNAPI(GPU)。重新开启时清除旧的崩溃自愈标记，允许再次探测；
-         * 若设备仍会原生崩溃，下次启动会被再次自动禁用。
+         * 开关 NNAPI(GPU)。
+         *
+         * 这个开关同时是"重新探测推理后端"的唯一入口：切换（开或关）都会清空所有模型的
+         * 崩溃标记与 last_attempt，允许再次尝试；若设备仍会原生崩溃，下次启动会被自愈机制再次禁用。
+         * 已加载的引擎不关闭（关闭可能与正在进行的合成冲突），provider 变更在下次加载生效。
          */
         fun setNnapiEnabled(context: Context, enabled: Boolean) {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            prefs.edit().putBoolean("nnapi_enabled", enabled).commit()
-            if (enabled) {
-                prefs.edit().remove("bad_nnapi").commit()
-                prefs.edit().remove("last_attempt").commit()
-                // 清掉进程内缓存的初始化失败，允许重新探测（已加载引擎不受影响）
-                PiperEnginePool.invalidate()
-            }
+            val editor = prefs.edit().putBoolean("nnapi_enabled", enabled)
+            prefs.all.keys
+                .filter { it.startsWith("bad_") || it.startsWith("last_attempt") }
+                .forEach { editor.remove(it) }
+            editor.commit()
+            PiperEnginePool.invalidate()
         }
     }
 }
