@@ -1,74 +1,101 @@
 package io.legado.app.help.readaloud.playback
 
+import android.app.ActivityManager
+import android.content.ComponentCallbacks2
 import android.content.Context
+import android.content.res.Configuration
 import io.legado.app.constant.AppLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
  * 进程级 Piper 引擎池。
  *
- * 引擎按 modelKey 缓存于伴生单例，存活期与应用进程一致：
- * - 朗读服务（HttpReadAloudService）销毁重建时不再重复加载模型；
- * - 支持在用户选择模型时预热（见 [prewarm]）。
- *
- * 内存治理：最多缓存 [MAX_CACHED_ENGINES] 个引擎；超出时仅淘汰**空闲**引擎
- * （[TrackedEngine.refCount] == 0）中最久未用者，并通过 [PiperEngine.close] 释放。
- * 正在合成（持有租约）的引擎绝不会被关闭，避免 native use-after-free。
- *
- * 锁只保护 map / 计数的读写，引擎构造（数秒）在锁外进行，避免预热新模型时
- * 阻塞正在播放的旧模型合成。
+ * - 引擎按 modelKey 缓存于伴生单例，存活期与应用进程一致：朗读服务销毁重建不再重复加载模型。
+ * - 同一引擎上的推理严格串行（[TrackedEngine.inferenceLock]）：sherpa 的 `OfflineTts` 单实例不可重入，
+ *   而引擎是跨 Service 复用的，"谁在合成"不能只由 Service 侧的信号量保证。
+ * - 内存治理：普通设备最多缓存 2 个；低内存设备 1 个。超限只淘汰空闲引擎（refCount == 0），
+ *   系统内存紧张（[ComponentCallbacks2.onTrimMemory]）时清空所有空闲引擎。
+ * - 初始化失败进入 60s 冷却，避免一次瞬时失败（OOM 等）让模型在整个进程生命周期内不可用。
+ * - 锁只保护 map / 计数；引擎构造（数秒）在锁外进行。
  */
 object PiperEnginePool {
 
-    /** 同时缓存（含使用中）的引擎上限；超限时按 LRU 淘汰空闲引擎。 */
-    private const val MAX_CACHED_ENGINES = 2
+    private const val MAX_CACHED_DEFAULT = 2
+    private const val MAX_CACHED_LOW_RAM = 1
+
+    /** 初始化失败后的重试冷却。 */
+    private const val RETRY_AFTER_NANOS = 60_000_000_000L
 
     private val lock = Any()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val engines = LinkedHashMap<String, TrackedEngine>()
-    private val initErrors = mutableMapOf<String, String>()
+    private val initErrors = mutableMapOf<String, InitError>()
     private val loading = mutableMapOf<String, Deferred<Result<PiperEngine>>>()
+
+    private var maxCached = MAX_CACHED_DEFAULT
+    private var tuned = false
+    private var trimCallbackRegistered = false
 
     private class TrackedEngine(
         val engine: PiperEngine,
         var refCount: Int = 0,
         var lastUsedAt: Long = 0L,
-    )
+    ) {
+        /** sherpa 的 OfflineTts 单实例不可重入（非线程安全）。 */
+        val inferenceLock = Mutex()
+    }
+
+    private class InitError(val atNanos: Long)
+
+    private object TrimCallback : ComponentCallbacks2 {
+        override fun onTrimMemory(level: Int) {
+            if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) trimIdle()
+        }
+
+        override fun onLowMemory() = trimIdle()
+
+        override fun onConfigurationChanged(newConfig: Configuration) = Unit
+    }
 
     /**
-     * 借出引擎执行 [block]，结束后自动释放引用计数并触发空闲淘汰。
-     * 初始化失败或已被标记为坏引擎时返回 null（不抛异常）。
+     * 借出引擎执行 [block]，结束后释放引用计数并触发空闲淘汰。
+     * 初始化失败或仍在失败冷却期内返回 null（不抛异常）。
      * [block] 声明为 suspend：流式合成需要在子句之间检查协程取消。
+     * 注意：不要在 [block] 内对同一个 key 再次调用 [withEngine]（会自锁）。
      */
     suspend fun <T> withEngine(
         context: Context,
         key: String,
         block: suspend (PiperEngine) -> T,
     ): T? {
-        val appContext = context.applicationContext
-        val engine = acquire(appContext, key) ?: return null
+        val tracked = acquire(context.applicationContext, key) ?: return null
         return try {
-            block(engine)
+            tracked.inferenceLock.withLock { block(tracked.engine) }
         } finally {
             release(key)
         }
     }
 
-    private suspend fun acquire(context: Context, key: String): PiperEngine? {
-        val appContext = context.applicationContext
+    private suspend fun acquire(context: Context, key: String): TrackedEngine? {
+        tuneOnce(context)
         val inFlight = synchronized(lock) {
             engines[key]?.let {
                 it.refCount++
                 it.lastUsedAt = now()
-                return it.engine
+                return it
             }
-            initErrors[key]?.let { return null }
-            loading[key] ?: scope.async { runCatching { PiperEngine(appContext, key) } }
+            initErrors[key]?.let { error ->
+                if (now() - error.atNanos < RETRY_AFTER_NANOS) return null
+                initErrors.remove(key)
+            }
+            loading[key] ?: scope.async { runCatching { PiperEngine(context, key) } }
                 .also { loading[key] = it }
         }
         val result = inFlight.await()
@@ -78,16 +105,16 @@ object PiperEnginePool {
                 onSuccess = { built ->
                     val tracked = engines.getOrPut(key) { TrackedEngine(built) }
                     if (tracked.engine !== built) {
-                        // 理论上并发只会有一次构建；防御性回收重复实例。
+                        // 并发只会有一次构建；防御性回收重复实例。
                         runCatching { built.close() }
                     }
                     tracked.refCount++
                     tracked.lastUsedAt = now()
-                    tracked.engine
+                    tracked
                 },
                 onFailure = {
                     val message = it.message ?: it.localizedMessage ?: "unknown"
-                    initErrors[key] = message
+                    initErrors[key] = InitError(now())
                     AppLog.put("PiperEngine($key) 初始化失败: $message", it)
                     null
                 },
@@ -107,10 +134,21 @@ object PiperEnginePool {
                     refCount = v.refCount,
                 )
             }
-            EngineEvictionPolicy.keysToEvict(snapshots, MAX_CACHED_ENGINES)
+            EngineEvictionPolicy.keysToEvict(snapshots, maxCached)
                 .mapNotNull { engines.remove(it) }
         }
         // 关闭放在锁外，避免 free() 阻塞其它线程的 map 操作。
+        victims.forEach { runCatching { it.engine.close() } }
+    }
+
+    /** 立即释放所有空闲引擎（系统内存紧张时调用；使用中的引擎绝不会被关闭）。 */
+    fun trimIdle() {
+        val victims = synchronized(lock) {
+            engines.filterValues { it.refCount == 0 }
+                .keys
+                .toList()
+                .mapNotNull { engines.remove(it) }
+        }
         victims.forEach { runCatching { it.engine.close() } }
     }
 
@@ -123,7 +161,7 @@ object PiperEnginePool {
     }
 
     /**
-     * 清除初始化失败缓存（例如用户重新开启 GPU 加速后需要重新探测）。
+     * 清除初始化失败冷却（例如用户重新开启 GPU 加速后需要重新探测）。
      *
      * 已成功加载的引擎保持不动：关闭它们可能与正在进行的合成冲突（原生层 use-after-free），
      * 因此 provider 变更对已加载模型只在进程重启后生效。
@@ -131,6 +169,21 @@ object PiperEnginePool {
     fun invalidate(key: String? = null) {
         synchronized(lock) {
             if (key == null) initErrors.clear() else initErrors.remove(key)
+        }
+    }
+
+    private fun tuneOnce(context: Context) {
+        if (tuned && trimCallbackRegistered) return
+        synchronized(lock) {
+            if (!tuned) {
+                val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                maxCached = if (am?.isLowRamDevice == true) MAX_CACHED_LOW_RAM else MAX_CACHED_DEFAULT
+                tuned = true
+            }
+            if (!trimCallbackRegistered) {
+                context.registerComponentCallbacks(TrimCallback)
+                trimCallbackRegistered = true
+            }
         }
     }
 
