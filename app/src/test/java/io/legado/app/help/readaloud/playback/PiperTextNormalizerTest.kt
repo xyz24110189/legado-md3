@@ -1,6 +1,7 @@
 package io.legado.app.help.readaloud.playback
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PiperTextNormalizerTest {
@@ -120,6 +121,35 @@ class PiperTextNormalizerTest {
         assertEquals("你好世界", result.text)
         assertEquals("😀★", result.removed)
         assertEquals("Hello 2024，中国！", PiperTextNormalizer.sanitize("Hello 2024，中国！").text)
+    }
+
+    @Test
+    fun englishWordsUseChineseReadings() {
+        assertEquals("欧开", normalize("OK"))
+        assertEquals("欧开", normalize("ok"))
+        assertEquals("用爱疯拍的迪恩诶报告", normalize("用iPhone拍的DNA报告"))
+        assertEquals("连上歪菲", normalize("连上Wi-Fi"))
+        assertEquals("打开阿普", normalize("打开APP"))
+    }
+
+    @Test
+    fun unknownEnglishSpellsLetters() {
+        assertEquals("贼德提伊", normalize("ZTE"))
+        assertEquals("必超和提恤", normalize("B超和T恤"))
+        assertEquals("诶股", normalize("A股"))
+    }
+
+    @Test
+    fun englishNextToDigitsKeepsDigitsForFst() {
+        assertEquals("3迪打印", normalize("3D打印"))
+        assertEquals("2吉字节", normalize("2GB"))
+    }
+
+    @Test
+    fun normalizedTextHasNoAsciiLetters() {
+        val text = "打开APP，连上Wi-Fi，用iPhone看NBA，CPU占用80%，2GB内存，ZTE手机"
+        val out = normalize(text)
+        assertTrue("仍有拉丁字母: $out", out.none { it in 'a'..'z' || it in 'A'..'Z' })
     }
 
     @Test

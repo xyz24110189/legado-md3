@@ -142,6 +142,35 @@ object PiperTextNormalizer {
     private val REPEATED_PUNCTUATION = Regex("""([。！？!?，,、；;：:…])\1+""")
     private val ZERO_WIDTH = Regex("""[\u200B-\u200F\uFEFF\u2060]""")
 
+    private val ENGLISH_WORD = Regex("""[A-Za-z]+(?:[-'’][A-Za-z]+)*""")
+
+    /** 词表外英文按字母名读，保证至少能出声（内置模型没有拉丁字母 token）。 */
+    private val LETTER_READINGS = mapOf(
+        'a' to "诶", 'b' to "必", 'c' to "西", 'd' to "迪", 'e' to "伊", 'f' to "艾弗",
+        'g' to "吉", 'h' to "艾尺", 'i' to "爱", 'j' to "杰", 'k' to "开", 'l' to "艾勒",
+        'm' to "艾姆", 'n' to "恩", 'o' to "欧", 'p' to "屁", 'q' to "扣", 'r' to "阿尔",
+        's' to "艾斯", 't' to "提", 'u' to "优", 'v' to "维", 'w' to "达布流", 'x' to "艾克斯",
+        'y' to "歪", 'z' to "贼德",
+    )
+
+    /** 高频英文词/缩写的固定读法；键为小写且已去掉连字符与撇号。 */
+    private val ENGLISH_READINGS = mapOf(
+        "ok" to "欧开", "okay" to "欧开",
+        "app" to "阿普", "apps" to "阿普斯", "wifi" to "歪菲",
+        "ai" to "诶爱", "iot" to "爱欧提", "vr" to "维阿尔", "ar" to "诶阿尔",
+        "iphone" to "爱疯", "ipad" to "爱派", "ipod" to "爱破", "ios" to "爱欧艾斯",
+        "mac" to "麦克", "android" to "安卓", "windows" to "温豆斯", "linux" to "里纳克斯",
+        "pc" to "屁西", "cpu" to "西屁优", "gpu" to "吉屁优", "usb" to "优艾斯必",
+        "hdmi" to "艾尺迪艾姆爱", "pdf" to "屁迪艾弗", "ppt" to "屁屁提", "excel" to "艾克赛尔",
+        "word" to "沃德", "office" to "奥菲斯", "google" to "谷歌", "github" to "吉特哈布",
+        "wechat" to "微信", "qq" to "扣扣", "tiktok" to "提克托克", "youtube" to "优兔比",
+        "tv" to "提维", "cd" to "西迪", "dvd" to "迪维迪", "emoji" to "伊摩吉",
+        "ceo" to "西伊欧", "cfo" to "西艾弗欧", "cto" to "西提欧", "kpi" to "开屁爱",
+        "gdp" to "吉迪屁", "nba" to "恩必诶", "mvp" to "艾姆维屁", "dna" to "迪恩诶",
+        "rna" to "阿尔恩诶", "gps" to "吉屁艾斯", "led" to "艾尔伊迪", "sim" to "西姆",
+        "tesla" to "特斯拉", "nasa" to "纳萨", "siri" to "西里", "apple" to "阿婆",
+    )
+
     private val ZHANG_VERB_CONTEXT = Regex(
         """长(?=得|着|满|不?大|起来|到|高|胖|壮|熟|齐|好|肉|知识|见识|本事|记性|个子|身体|斑|痘|皱纹|草|疮|瘤|公主|姐|嫂|媳|孙女|外孙)"""
     )
@@ -227,10 +256,30 @@ object PiperTextNormalizer {
             m.groupValues[1].replace('.', '点')
         }
 
+        // 内置模型只有拼音 token，英文必须先转成中文读音，否则原生层会按 OOV 丢弃成静音。
+        s = ENGLISH_WORD.replace(s) { m -> readEnglish(m.value) }
+
         s = REPEATED_PUNCTUATION.replace(s, "$1")
         s = ZERO_WIDTH.replace(s, "")
 
         return s
+    }
+
+    private fun readEnglish(word: String): String {
+        val key = word.lowercase(Locale.ROOT)
+            .replace("-", "")
+            .replace("'", "")
+            .replace("’", "")
+        ENGLISH_READINGS[key]?.let { return it }
+        return buildString(word.length * 2) {
+            for (c in word) {
+                when {
+                    c in 'a'..'z' -> append(LETTER_READINGS[c])
+                    c in 'A'..'Z' -> append(LETTER_READINGS[c.lowercaseChar()])
+                    c in '0'..'9' -> append(YEAR_DIGITS[c - '0'])
+                }
+            }
+        }
     }
 
     private fun toHalfWidth(text: String): String = buildString(text.length) {
