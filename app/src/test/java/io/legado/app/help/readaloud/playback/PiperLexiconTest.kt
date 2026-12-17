@@ -26,9 +26,11 @@ class PiperLexiconTest {
     }
 
     private fun readTokens(model: String): Set<String> =
-        assetFile("piper/$model/tokens.txt").readLines()
-            .mapNotNull { it.trim().split(Regex("\\s+")).firstOrNull() }
-            .toSet()
+        requireNotNull(javaClass.getResourceAsStream("/piper_tokens/$model.txt")) {
+            "missing test fixture piper_tokens/$model.txt"
+        }.bufferedReader().useLines { lines ->
+            lines.mapNotNull { it.trim().split(Regex("\\s+")).firstOrNull() }.toSet()
+        }
 
     private fun parseLine(model: String, line: String): Pair<String, List<String>>? {
         val parts = line.trim().split(Regex("\\s+"))
