@@ -24746,7 +24746,7 @@
 人生何处不相逢 ren2 sheng1 he2 chu4 bu4 xiang1 feng2
 人生如朝露 ren2 sheng1 ru2 zhao1 lu4
 人生朝露 ren2 sheng1 chao2 lu4
-人生自古谁无死 ren2 sheng1 zi4 gu3 shei2 wu2 si3
+人生自古谁无死 ren2 sheng1 zi4 gu3 shui2 wu2 si3
 人生若寄 ren2 sheng1 ruo4 ji4
 人生观 ren2 sheng1 guan1
 人生路不熟 ren2 sheng1 lu4 bu4 shu2
@@ -59202,8 +59202,8 @@
 诿过 wei3 guo4
 谁个 shui2 ge4
 谁家 shui2 jia1
-谁的 shei2 de
-谁都 shei2 dou1
+谁的 shui2 de
+谁都 shui2 dou1
 调三惑四 tiao2 san1 huo4 si4
 调三斡四 tiao2 san1 wo4 si4
 调三窝四 tiao2 san1 wo1 si4
@@ -66013,7 +66013,7 @@
 鹿尾 lu4 wei3
 鹿死不择荫 lu4 si3 bu4 ze2 yin1
 鹿死不择音 lu4 si3 bu4 ze2 yin1
-鹿死谁手 lu4 si3 shei2 shou3
+鹿死谁手 lu4 si3 shui2 shou3
 鹿裘不完 lu4 qiu2 bu4 wan2
 鹿角霜 lu4 jiao3 shuang1
 鹿走苏台 lu4 zou3 su1 tai2
@@ -66420,3 +66420,329 @@
 长了 zhang3 le
 长满 zhang3 man3
 长不大 zhang3 bu4 da4
+教育 jiao4 yu4
+教育部 jiao4 yu4 bu4
+教育家 jiao4 yu4 jia1
+教育界 jiao4 yu4 jie4
+教室 jiao4 shi4
+教师 jiao4 shi1
+教授 jiao4 shou4
+教材 jiao4 cai2
+教案 jiao4 an4
+教科书 jiao4 ke1 shu1
+教练 jiao4 lian4
+教训 jiao4 xun4
+教养 jiao4 yang3
+教务 jiao4 wu4
+教唆 jiao4 suo1
+教学楼 jiao4 xue2 lou2
+教导 jiao4 dao3
+教会 jiao4 hui4
+教堂 jiao4 tang2
+基督教 ji1 du1 jiao4
+散文集 san3 wen2 ji2
+散文家 san3 wen2 jia1
+麻将 ma2 jiang1
+麻将桌 ma2 jiang1 zhuo1
+麻将牌 ma2 jiang1 pai2
+差生 cha4 sheng1
+差旅 cha4 lv3
+和牌 he2 pai2
+常识 chang2 shi2
+常识性 chang2 shi2 xing4
+弹幕 dan4 mu4
+弹窗 dan4 chuang1
+弹道 dan4 dao4
+弹片 dan4 pian4
+弹跳 dan4 tiao4
+弹奏 dan4 zou4
+冠军赛 guan4 jun1 sai4
+难民潮 nan4 min2 chao2
+难民营 nan4 min2 ying2
+空闲时间 kong4 xian2 shi2 jian1
+空置 kong1 zhi4
+给予帮助 ji2 yu3 bang1 zhu4
+旋转 xuan2 zhuan3
+下载 xia4 zai4
+上传 shang4 chuan2
+载入 zai4 ru4
+咽下 yan4 xia4
+夹住 jia1 zhu4
+施舍 shi1 she3
+取舍 qu2 she3
+割舍 ge1 she3
+舍身 she3 shen1
+宿怨 su4 yuan4
+宿愿 su4 yuan4
+宿疾 su4 ji2
+宿营 su4 ying2
+更好 geng4 hao3
+更多 geng4 duo1
+更高 geng4 gao1
+几天 ji3 tian1
+卷起 juan2 qi3
+卷入 juan3 ru4
+卷款 juan2 kuan3
+调性 diao4 xing4
+隐藏 yin3 cang2
+藏品 cang2 pin3
+藏传佛教 cang2 chuan2 fo2 jiao4
+提着 ti2 zhe
+手提 shou3 ti2
+建议 jian4 yi4
+还有 hai2 you3
+还要 hai2 yao4
+两只 liang3 zhi1
+只需 zhi3 xu1
+只求 zhi3 qiu2
+接种 jie1 zhong4
+美发 mei3 fa1
+发丝 fa1 si1
+干等 gan4 deng3
+干妈 gan4 ma1
+分销 fen1 xiao1
+好施 hao3 shi1
+好善 hao3 shan4
+好义 hao3 yi4
+好名 hao3 ming2
+好利 hao3 li4
+少男少女 shao4 nan2 shao4 nv3
+量化 liang4 hua4
+数轴 shu4 zhou2
+中间 zhong1 jian1
+月间 yue4 jian1
+间伐 jian1 fa2
+露出 lu4 chu1
+塞住 sai1 zhu4
+塞进 sai1 jin4
+塞给 sai1 gei3
+恶寒 e4 han2
+参会 can1 hui4
+蛋壳 dan4 ke2
+翘首以待 qiao2 shou2 yi3 dai4
+卡住 ka3 zhu4
+卡盘 ka3 pan2
+率兵 shuai4 bing1
+率众 shuai4 zhong4
+率师 shuai4 shi1
+率团 shuai4 tuan2
+猪圈 zhu1 juan4
+圈养 juan4 yang3
+圈舍 juan4 she4
+圈肥 juan4 fei2
+圈栏 juan4 lan2
+圈数 quan1 shu4
+圈占 quan1 zhan4
+圈套 quan1 tao4
+圈内 quan1 nei4
+圈外 quan1 wai4
+圈中 quan1 zhong1
+圈选 quan1 xuan3
+圈粉 quan1 fen3
+圈钱 quan1 qian2
+系领带 xi4 ling3 dai4
+系扣子 xi4 kou4 zi
+系围裙 xi4 wei2 qun2
+系腰带 xi4 yao1 dai4
+系上 xi4 shang4
+系牢 xi4 lao2
+系住 xi4 zhu4
+校车 xiao4 che1
+校方 xiao4 fang1
+缝被 feng4 bei4
+缝鞋 feng4 xie2
+蔓藤 man4 teng2
+蔓菁 man4 jing1
+畜产品 xu4 chan2 pin3
+畜舍 chu4 she3
+畜群 chu4 qun2
+晕机 yun4 ji1
+晕血 yun4 xue4
+晕晕乎乎 yun1 yun1 hu1 hu1
+择偶 ze2 ou3
+择校 ze2 xiao4
+扎啤 zha1 pi2
+急症 ji2 zheng4
+重症 zhong4 zheng4
+轻症 qing1 zheng4
+粘性 zhan1 xing4
+粘附 zhan1 fu4
+粘合 zhan1 he2
+粘接 zhan1 jie1
+粘住 zhan1 zhu4
+涨跌 zhang3 die1
+涨幅 zhang3 fu2
+涨停 zhang3 ting2
+涨势 zhang3 shi4
+工作 gong1 zuo4
+作用 zuo4 yong4
+作品 zuo4 pin3
+作者 zuo4 zhe3
+作文 zuo4 wen2
+作战 zuo4 zhan4
+作废 zuo4 fei4
+作怪 zuo4 guai4
+作客 zuo4 ke4
+作乱 zuo4 luan4
+作孽 zuo4 nie4
+作陪 zuo4 pei2
+作色 zuo4 se4
+作势 zuo4 shi4
+作祟 zuo4 sui4
+作伪 zuo4 wei3
+作揖 zuo4 yi1
+作俑 zuo4 yong3
+作证 zuo4 zheng4
+作准 zuo4 zhun3
+作茧自缚 zuo4 jian3 zi4 fu4
+屏保 ping2 bao3
+屏息凝神 bing3 xi1 ning2 shen2
+柏树 bai3 shu4
+柏枝 bai3 zhi1
+柏叶 bai3 ye4
+柏木 bai3 mu4
+秘笈 mi4 ji2
+秘闻 mi4 wen2
+秘事 mi4 shi4
+秘辛 mi4 xin1
+秘制 mi4 zhi4
+搁架 ge1 jia4
+颈项 jing3 xiang4
+颈部 jing3 bu4
+颈椎 jing3 zhui1
+颈动脉 jing3 dong4 mai4
+颈背 jing3 bei4
+颈窝 jing3 wo1
+膀子 bang3 zi
+膀阔腰圆 bang3 kuo4 yao1 yuan2
+铺开 pu4 kai1
+奇策 qi2 ce4
+强震 qiang2 zhen4
+雀斑 que4 ban1
+雀跃 que4 yue4
+雀鸟 que4 niao3
+颜色 yan2 se4
+掉色 diao4 se4
+色彩 se4 cai3
+色斑 se4 ban1
+色块 se4 kuai4
+色板 se4 ban3
+色卡 se4 ka3
+色标 se4 biao1
+色谱 se4 pu3
+色素 se4 su4
+色温 se4 wen1
+色域 se4 yu4
+色盲 se4 mang2
+色弱 se4 ruo4
+色狼 se4 lang2
+色鬼 se4 gui3
+色情 se4 qing2
+色欲 se4 yu4
+稍等 shao1 deng3
+稍候 shao1 hou4
+稍前 shao1 qian2
+稍左 shao1 zuo3
+稍右 shao1 you4
+省时 sheng3 shi2
+省电 sheng3 dian4
+省油 sheng3 you2
+省煤 sheng3 mei2
+省水 sheng2 shui3
+省料 sheng3 liao4
+省工 sheng3 gong1
+一石 yi4 shi2
+石阶 shi2 jie1
+属于 shu3 yu2
+属性 shu3 xing4
+属地 shu3 di4
+属国 shu3 guo2
+属员 shu3 yuan2
+属下 shu3 xia4
+属僚 shu3 liao2
+属吏 shu3 li4
+属官 shu3 guan1
+刷牙 shua1 ya2
+刷墙 shua1 qiang2
+刷漆 shua1 qi1
+刷锅 shua1 guo1
+刷碗 shua1 wan3
+刷鞋 shua1 xie2
+刷卡 shua1 ka3
+刷屏 shua1 ping2
+刷机 shua1 ji1
+刷单 shua1 dan1
+刷脸 shua1 lian3
+挑水 tiao1 shui3
+吐痰 tu3 tan2
+吐司 tu3 si1
+吐哺 tu2 bu3
+瓦数 wa3 shu4
+尾鳍 wei3 qi2
+吓倒 xia4 dao4
+吓死 xia4 si3
+吓哭 xia4 ku1
+吓跑 xia4 pao3
+吓退 xia4 tui4
+吓住 xia4 zhu4
+吓坏 xia4 huai4
+吓傻 xia4 sha3
+吓呆 xia4 dai1
+吓昏 xia4 hun1
+吓晕 xia4 yun1
+吓疯 xia4 feng1
+相守 xiang1 shou3
+相扶 xiang1 fu2
+小巷 xiao3 xiang4
+巷尾 xiang4 wei3
+巷头 xiang4 tou2
+兴教 xing1 jiao4
+兴农 xing1 nong2
+兴商 xing1 shang1
+兴市 xing1 shi4
+兴家 xing1 jia1
+旋涡 xuan2 wo1
+旋律 xuan2 lv4
+旋翼 xuan2 yi4
+旋钮 xuan2 niu3
+旋梯 xuan2 ti1
+压碎 ya1 sui4
+压扁 ya1 bian3
+压弯 ya1 wan1
+压断 ya1 duan4
+压裂 ya1 lie4
+压痕 ya1 hen2
+压印 ya1 yin4
+压马路 ya1 ma3 lu4
+饮茶 yin3 cha2
+饮酒 yin2 jiu3
+饮料 yin3 liao4
+饮品 yin2 pin3
+佣兵 yong1 bing1
+与谋 yu3 mou2
+与议 yu3 yi4
+心脏 xin1 zang4
+脏字 zang4 zi4
+脏水 zang4 shui3
+脏土 zang4 tu3
+脏污 zang4 wu1
+脏乱 zang4 luan4
+脏兮兮 zang4 xi1 xi1
+炸开 zha4 kai1
+炸飞 zha4 fei1
+炸死 zha4 si3
+炸伤 zha4 shang1
+炸掉 zha4 diao4
+炸平 zha4 ping2
+正月初一 zheng1 yue4 chu1 yi1
+轴距 zhou2 ju4
+轴套 zhou2 tao4
+轴头 zhou2 tou2
+轴端 zhou2 duan1
+轴孔 zhou2 kong3
+轴颈 zhou2 jing3
+传书 chuan2 shu1
+传述 chuan2 shu4
+传写 chuan2 xie3
+传信 chuan2 xin4
+传谣 chuan2 yao2

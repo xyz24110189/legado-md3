@@ -1,4 +1,4 @@
-一 y i 4 _
+一 y i 1 _
 丁 d ing 1 _
 丂 k ao 3 _
 七 q i 1 _
@@ -15802,7 +15802,7 @@
 诃 h e 1 _
 评 p ing 2 _
 诅 z u 3 _
-识 sh i 4 _
+识 sh i 2 _
 诇 x iong 4 _
 诈 zh a 4 _
 诉 s u 4 _
@@ -21004,7 +21004,7 @@
 一口咬定 y i 4 _ k ou 3 _ y ao 3 _ d ing 4 _
 一口气 y i 4 _ k ou 3 _ q i 4 _
 一句话 y i 2 _ j u 4 _ h ua 4 _
-一只 y i 4 _ zh i 3 _
+一只 y i 4 _ zh i 1 _
 一叶扁舟 y i 2 _ y e 4 _ p ian 1 _ zh ou 1 _
 一叶报秋 y i 2 _ y e 4 _ b ao 4 _ q iu 1 _
 一叶知秋 y i 2 _ y e 4 _ zh i 1 _ q iu 1 _
@@ -40603,7 +40603,7 @@
 意见 y i 4 _ j ian 4 _
 意见箱 y i 4 _ j ian 4 _ x iang 1 _
 意见簿 y i 4 _ j ian 4 _ b u 4 _
-意识 y i 4 _ sh i 4 _
+意识 y i 4 _ sh i 2 _
 意识形态 y i 4 _ sh i 4 _ x ing 2 _ t ai 4 _
 意趣 y i 4 _ q u 4 _
 意转心回 y i 4 _ zh uan 3 _ x in 1 _ h ui 2 _
@@ -68056,3 +68056,329 @@
 长了 zh ang 3 _ l e 5 _
 长满 zh ang 3 _ m an 3 _
 长不大 zh ang 3 _ b u 4 _ d a 4 _
+教育 j iao 4 _ y u 4 _
+教育部 j iao 4 _ y u 4 _ b u 4 _
+教育家 j iao 4 _ y u 4 _ j ia 1 _
+教育界 j iao 4 _ y u 4 _ j ie 4 _
+教室 j iao 4 _ sh i 4 _
+教师 j iao 4 _ sh i 1 _
+教授 j iao 4 _ sh ou 4 _
+教材 j iao 4 _ c ai 2 _
+教案 j iao 4 _ Ø an 4 _
+教科书 j iao 4 _ k e 1 _ sh u 1 _
+教练 j iao 4 _ l ian 4 _
+教训 j iao 4 _ x un 4 _
+教养 j iao 4 _ y ang 3 _
+教务 j iao 4 _ w u 4 _
+教唆 j iao 4 _ s uo 1 _
+教学楼 j iao 4 _ x ue 2 _ l ou 2 _
+教导 j iao 4 _ d ao 3 _
+教会 j iao 4 _ h ui 4 _
+教堂 j iao 4 _ t ang 2 _
+基督教 j i 1 _ d u 1 _ j iao 4 _
+散文集 s an 3 _ w en 2 _ j i 2 _
+散文家 s an 3 _ w en 2 _ j ia 1 _
+麻将 m a 2 _ j iang 1 _
+麻将桌 m a 2 _ j iang 1 _ zh uo 1 _
+麻将牌 m a 2 _ j iang 1 _ p ai 2 _
+差生 ch a 4 _ sh eng 1 _
+差旅 ch a 4 _ l v 3 _
+和牌 h e 2 _ p ai 2 _
+常识 ch ang 2 _ sh i 2 _
+常识性 ch ang 2 _ sh i 2 _ x ing 4 _
+弹幕 d an 4 _ m u 4 _
+弹窗 d an 4 _ ch uang 1 _
+弹道 d an 4 _ d ao 4 _
+弹片 d an 4 _ p ian 4 _
+弹跳 d an 4 _ t iao 4 _
+弹奏 d an 4 _ z ou 4 _
+冠军赛 g uan 4 _ j un 1 _ s ai 4 _
+难民潮 n an 4 _ m in 2 _ ch ao 2 _
+难民营 n an 4 _ m in 2 _ y ing 2 _
+空闲时间 k ong 4 _ x ian 2 _ sh i 2 _ j ian 1 _
+空置 k ong 1 _ zh i 4 _
+给予帮助 j i 3 _ y u 3 _ b ang 1 _ zh u 4 _
+旋转 x uan 2 _ zh uan 3 _
+下载 x ia 4 _ z ai 4 _
+上传 sh ang 4 _ ch uan 2 _
+载入 z ai 4 _ r u 4 _
+咽下 y an 4 _ x ia 4 _
+夹住 j ia 1 _ zh u 4 _
+施舍 sh i 1 _ sh e 3 _
+取舍 q u 3 _ sh e 3 _
+割舍 g e 1 _ sh e 3 _
+舍身 sh e 3 _ sh en 1 _
+宿怨 s u 4 _ y uan 4 _
+宿愿 s u 4 _ y uan 4 _
+宿疾 s u 4 _ j i 2 _
+宿营 s u 4 _ y ing 2 _
+更好 g eng 4 _ h ao 3 _
+更多 g eng 4 _ d uo 1 _
+更高 g eng 4 _ g ao 1 _
+几天 j i 3 _ t ian 1 _
+卷起 j uan 3 _ q i 3 _
+卷入 j uan 3 _ r u 4 _
+卷款 j uan 3 _ k uan 3 _
+调性 d iao 4 _ x ing 4 _
+隐藏 y in 3 _ c ang 2 _
+藏品 c ang 2 _ p in 3 _
+藏传佛教 c ang 2 _ ch uan 2 _ f o 2 _ j iao 4 _
+提着 t i 2 _ zh e 5 _
+手提 sh ou 3 _ t i 2 _
+建议 j ian 4 _ y i 4 _
+还有 h ai 2 _ y ou 3 _
+还要 h ai 2 _ y ao 4 _
+两只 l iang 3 _ zh i 1 _
+只需 zh i 3 _ x u 1 _
+只求 zh i 3 _ q iu 2 _
+接种 j ie 1 _ zh ong 4 _
+美发 m ei 3 _ f a 1 _
+发丝 f a 1 _ s i 1 _
+干等 g an 4 _ d eng 3 _
+干妈 g an 4 _ m a 1 _
+分销 f en 1 _ x iao 1 _
+好施 h ao 3 _ sh i 1 _
+好善 h ao 3 _ sh an 4 _
+好义 h ao 3 _ y i 4 _
+好名 h ao 3 _ m ing 2 _
+好利 h ao 3 _ l i 4 _
+少男少女 sh ao 4 _ n an 2 _ sh ao 4 _ n v 3 _
+量化 l iang 4 _ h ua 4 _
+数轴 sh u 4 _ zh ou 2 _
+中间 zh ong 1 _ j ian 1 _
+月间 y ue 4 _ j ian 1 _
+间伐 j ian 1 _ f a 2 _
+露出 l u 4 _ ch u 1 _
+塞住 s ai 1 _ zh u 4 _
+塞进 s ai 1 _ j in 4 _
+塞给 s ai 1 _ g ei 3 _
+恶寒 Ø e 4 _ h an 2 _
+参会 c an 1 _ h ui 4 _
+蛋壳 d an 4 _ k e 2 _
+翘首以待 q iao 2 _ sh ou 3 _ y i 3 _ d ai 4 _
+卡住 k a 3 _ zh u 4 _
+卡盘 k a 3 _ p an 2 _
+率兵 sh uai 4 _ b ing 1 _
+率众 sh uai 4 _ zh ong 4 _
+率师 sh uai 4 _ sh i 1 _
+率团 sh uai 4 _ t uan 2 _
+猪圈 zh u 1 _ j uan 4 _
+圈养 j uan 4 _ y ang 3 _
+圈舍 j uan 4 _ sh e 4 _
+圈肥 j uan 4 _ f ei 2 _
+圈栏 j uan 4 _ l an 2 _
+圈数 q uan 1 _ sh u 4 _
+圈占 q uan 1 _ zh an 4 _
+圈套 q uan 1 _ t ao 4 _
+圈内 q uan 1 _ n ei 4 _
+圈外 q uan 1 _ w ai 4 _
+圈中 q uan 1 _ zh ong 1 _
+圈选 q uan 1 _ x uan 3 _
+圈粉 q uan 1 _ f en 3 _
+圈钱 q uan 1 _ q ian 2 _
+系领带 x i 4 _ l ing 3 _ d ai 4 _
+系扣子 x i 4 _ k ou 4 _ z i 5 _
+系围裙 x i 4 _ w ei 2 _ q un 2 _
+系腰带 x i 4 _ y ao 1 _ d ai 4 _
+系上 x i 4 _ sh ang 4 _
+系牢 x i 4 _ l ao 2 _
+系住 x i 4 _ zh u 4 _
+校车 x iao 4 _ ch e 1 _
+校方 x iao 4 _ f ang 1 _
+缝被 f eng 4 _ b ei 4 _
+缝鞋 f eng 4 _ x ie 2 _
+蔓藤 m an 4 _ t eng 2 _
+蔓菁 m an 4 _ j ing 1 _
+畜产品 x u 4 _ ch an 3 _ p in 3 _
+畜舍 ch u 4 _ sh e 3 _
+畜群 ch u 4 _ q un 2 _
+晕机 y un 4 _ j i 1 _
+晕血 y un 4 _ x ue 4 _
+晕晕乎乎 y un 1 _ y un 1 _ h u 1 _ h u 1 _
+择偶 z e 2 _ Ø ou 3 _
+择校 z e 2 _ x iao 4 _
+扎啤 zh a 1 _ p i 2 _
+急症 j i 2 _ zh eng 4 _
+重症 zh ong 4 _ zh eng 4 _
+轻症 q ing 1 _ zh eng 4 _
+粘性 zh an 1 _ x ing 4 _
+粘附 zh an 1 _ f u 4 _
+粘合 zh an 1 _ h e 2 _
+粘接 zh an 1 _ j ie 1 _
+粘住 zh an 1 _ zh u 4 _
+涨跌 zh ang 3 _ d ie 1 _
+涨幅 zh ang 3 _ f u 2 _
+涨停 zh ang 3 _ t ing 2 _
+涨势 zh ang 3 _ sh i 4 _
+工作 g ong 1 _ z uo 4 _
+作用 z uo 4 _ y ong 4 _
+作品 z uo 4 _ p in 3 _
+作者 z uo 4 _ zh e 3 _
+作文 z uo 4 _ w en 2 _
+作战 z uo 4 _ zh an 4 _
+作废 z uo 4 _ f ei 4 _
+作怪 z uo 4 _ g uai 4 _
+作客 z uo 4 _ k e 4 _
+作乱 z uo 4 _ l uan 4 _
+作孽 z uo 4 _ n ie 4 _
+作陪 z uo 4 _ p ei 2 _
+作色 z uo 4 _ s e 4 _
+作势 z uo 4 _ sh i 4 _
+作祟 z uo 4 _ s ui 4 _
+作伪 z uo 4 _ w ei 3 _
+作揖 z uo 4 _ y i 1 _
+作俑 z uo 4 _ y ong 3 _
+作证 z uo 4 _ zh eng 4 _
+作准 z uo 4 _ zh un 3 _
+作茧自缚 z uo 4 _ j ian 3 _ z i 4 _ f u 4 _
+屏保 p ing 2 _ b ao 3 _
+屏息凝神 b ing 3 _ x i 1 _ n ing 2 _ sh en 2 _
+柏树 b ai 3 _ sh u 4 _
+柏枝 b ai 3 _ zh i 1 _
+柏叶 b ai 3 _ y e 4 _
+柏木 b ai 3 _ m u 4 _
+秘笈 m i 4 _ j i 2 _
+秘闻 m i 4 _ w en 2 _
+秘事 m i 4 _ sh i 4 _
+秘辛 m i 4 _ x in 1 _
+秘制 m i 4 _ zh i 4 _
+搁架 g e 1 _ j ia 4 _
+颈项 j ing 3 _ x iang 4 _
+颈部 j ing 3 _ b u 4 _
+颈椎 j ing 3 _ zh ui 1 _
+颈动脉 j ing 3 _ d ong 4 _ m ai 4 _
+颈背 j ing 3 _ b ei 4 _
+颈窝 j ing 3 _ w o 1 _
+膀子 b ang 3 _ z i 5 _
+膀阔腰圆 b ang 3 _ k uo 4 _ y ao 1 _ y uan 2 _
+铺开 p u 4 _ k ai 1 _
+奇策 q i 2 _ c e 4 _
+强震 q iang 2 _ zh en 4 _
+雀斑 q ue 4 _ b an 1 _
+雀跃 q ue 4 _ y ue 4 _
+雀鸟 q ue 4 _ n iao 3 _
+颜色 y an 2 _ s e 4 _
+掉色 d iao 4 _ s e 4 _
+色彩 s e 4 _ c ai 3 _
+色斑 s e 4 _ b an 1 _
+色块 s e 4 _ k uai 4 _
+色板 s e 4 _ b an 3 _
+色卡 s e 4 _ k a 3 _
+色标 s e 4 _ b iao 1 _
+色谱 s e 4 _ p u 3 _
+色素 s e 4 _ s u 4 _
+色温 s e 4 _ w en 1 _
+色域 s e 4 _ y u 4 _
+色盲 s e 4 _ m ang 2 _
+色弱 s e 4 _ r uo 4 _
+色狼 s e 4 _ l ang 2 _
+色鬼 s e 4 _ g ui 3 _
+色情 s e 4 _ q ing 2 _
+色欲 s e 4 _ y u 4 _
+稍等 sh ao 1 _ d eng 3 _
+稍候 sh ao 1 _ h ou 4 _
+稍前 sh ao 1 _ q ian 2 _
+稍左 sh ao 1 _ z uo 3 _
+稍右 sh ao 1 _ y ou 4 _
+省时 sh eng 3 _ sh i 2 _
+省电 sh eng 3 _ d ian 4 _
+省油 sh eng 3 _ y ou 2 _
+省煤 sh eng 3 _ m ei 2 _
+省水 sh eng 3 _ sh ui 3 _
+省料 sh eng 3 _ l iao 4 _
+省工 sh eng 3 _ g ong 1 _
+一石 y i 4 _ sh i 2 _
+石阶 sh i 2 _ j ie 1 _
+属于 sh u 3 _ y u 2 _
+属性 sh u 3 _ x ing 4 _
+属地 sh u 3 _ d i 4 _
+属国 sh u 3 _ g uo 2 _
+属员 sh u 3 _ y uan 2 _
+属下 sh u 3 _ x ia 4 _
+属僚 sh u 3 _ l iao 2 _
+属吏 sh u 3 _ l i 4 _
+属官 sh u 3 _ g uan 1 _
+刷牙 sh ua 1 _ y a 2 _
+刷墙 sh ua 1 _ q iang 2 _
+刷漆 sh ua 1 _ q i 1 _
+刷锅 sh ua 1 _ g uo 1 _
+刷碗 sh ua 1 _ w an 3 _
+刷鞋 sh ua 1 _ x ie 2 _
+刷卡 sh ua 1 _ k a 3 _
+刷屏 sh ua 1 _ p ing 2 _
+刷机 sh ua 1 _ j i 1 _
+刷单 sh ua 1 _ d an 1 _
+刷脸 sh ua 1 _ l ian 3 _
+挑水 t iao 1 _ sh ui 3 _
+吐痰 t u 3 _ t an 2 _
+吐司 t u 3 _ s i 1 _
+吐哺 t u 3 _ b u 3 _
+瓦数 w a 3 _ sh u 4 _
+尾鳍 w ei 3 _ q i 2 _
+吓倒 x ia 4 _ d ao 4 _
+吓死 x ia 4 _ s i 3 _
+吓哭 x ia 4 _ k u 1 _
+吓跑 x ia 4 _ p ao 3 _
+吓退 x ia 4 _ t ui 4 _
+吓住 x ia 4 _ zh u 4 _
+吓坏 x ia 4 _ h uai 4 _
+吓傻 x ia 4 _ sh a 3 _
+吓呆 x ia 4 _ d ai 1 _
+吓昏 x ia 4 _ h un 1 _
+吓晕 x ia 4 _ y un 1 _
+吓疯 x ia 4 _ f eng 1 _
+相守 x iang 1 _ sh ou 3 _
+相扶 x iang 1 _ f u 2 _
+小巷 x iao 3 _ x iang 4 _
+巷尾 x iang 4 _ w ei 3 _
+巷头 x iang 4 _ t ou 2 _
+兴教 x ing 1 _ j iao 4 _
+兴农 x ing 1 _ n ong 2 _
+兴商 x ing 1 _ sh ang 1 _
+兴市 x ing 1 _ sh i 4 _
+兴家 x ing 1 _ j ia 1 _
+旋涡 x uan 2 _ w o 1 _
+旋律 x uan 2 _ l v 4 _
+旋翼 x uan 2 _ y i 4 _
+旋钮 x uan 2 _ n iu 3 _
+旋梯 x uan 2 _ t i 1 _
+压碎 y a 1 _ s ui 4 _
+压扁 y a 1 _ b ian 3 _
+压弯 y a 1 _ w an 1 _
+压断 y a 1 _ d uan 4 _
+压裂 y a 1 _ l ie 4 _
+压痕 y a 1 _ h en 2 _
+压印 y a 1 _ y in 4 _
+压马路 y a 1 _ m a 3 _ l u 4 _
+饮茶 y in 3 _ ch a 2 _
+饮酒 y in 3 _ j iu 3 _
+饮料 y in 3 _ l iao 4 _
+饮品 y in 3 _ p in 3 _
+佣兵 y ong 1 _ b ing 1 _
+与谋 y u 3 _ m ou 2 _
+与议 y u 3 _ y i 4 _
+心脏 x in 1 _ z ang 4 _
+脏字 z ang 4 _ z i 4 _
+脏水 z ang 4 _ sh ui 3 _
+脏土 z ang 4 _ t u 3 _
+脏污 z ang 4 _ w u 1 _
+脏乱 z ang 4 _ l uan 4 _
+脏兮兮 z ang 4 _ x i 1 _ x i 1 _
+炸开 zh a 4 _ k ai 1 _
+炸飞 zh a 4 _ f ei 1 _
+炸死 zh a 4 _ s i 3 _
+炸伤 zh a 4 _ sh ang 1 _
+炸掉 zh a 4 _ d iao 4 _
+炸平 zh a 4 _ p ing 2 _
+正月初一 zh eng 1 _ y ue 4 _ ch u 1 _ y i 1 _
+轴距 zh ou 2 _ j u 4 _
+轴套 zh ou 2 _ t ao 4 _
+轴头 zh ou 2 _ t ou 2 _
+轴端 zh ou 2 _ d uan 1 _
+轴孔 zh ou 2 _ k ong 3 _
+轴颈 zh ou 2 _ j ing 3 _
+传书 ch uan 2 _ sh u 1 _
+传述 ch uan 2 _ sh u 4 _
+传写 ch uan 2 _ x ie 3 _
+传信 ch uan 2 _ x in 4 _
+传谣 ch uan 2 _ y ao 2 _

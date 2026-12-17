@@ -2,6 +2,7 @@ package io.legado.app.help.readaloud.playback
 
 import io.legado.app.domain.model.readaloud.SpeechEmotion
 import io.legado.app.domain.model.readaloud.SpeechRoleType
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -15,7 +16,16 @@ import kotlin.math.roundToInt
 object PiperProsodyRenderer {
 
     /** 韵律算法版本；变更会改变缓存文件名，用于安全失效旧缓存。 */
-    const val VERSION = "piper-prosody-v1"
+    const val VERSION = "piper-prosody-v2"
+
+    /** 判定为静音的幅度阈值（约 -44 dBFS），只裁掉真正无声的边缘。 */
+    const val EDGE_SILENCE_THRESHOLD = 0.006f
+
+    /** 裁剪后保留的边缘 padding（毫秒），保住爆破音起音。 */
+    const val EDGE_KEEP_MS = 16
+
+    /** 子句首尾线性淡入淡出时长（毫秒），避免拼接爆音。 */
+    const val FADE_MS = 8
 
     private val STRONG_BREAKS = charArrayOf('。', '！', '？', '!', '?', '…', '；', ';', '—')
     private val SECONDARY_BREAKS = charArrayOf('，', ',', '、', '：', ':')
@@ -126,6 +136,37 @@ object PiperProsodyRenderer {
         FloatArray(msToSamples(ms, sampleRate))
 
     /**
+     * 子句音频整形：裁掉首尾近静音并保留少量 padding，再施加首尾线性淡入淡出。
+     * 全静音返回空数组；长度不足时淡入淡出自动缩短，不会把音频裁短。
+     */
+    fun shapeClauseAudio(samples: FloatArray, sampleRate: Int): FloatArray {
+        if (samples.isEmpty() || sampleRate <= 0) return samples
+        var first = -1
+        var last = -1
+        for (i in samples.indices) {
+            if (abs(samples[i]) >= EDGE_SILENCE_THRESHOLD) {
+                if (first < 0) first = i
+                last = i
+            }
+        }
+        if (first < 0) return FloatArray(0)
+        val keep = msToSamples(EDGE_KEEP_MS, sampleRate)
+        val start = (first - keep).coerceAtLeast(0)
+        val end = (last + 1 + keep).coerceAtMost(samples.size)
+        val len = end - start
+        val out = samples.copyOfRange(start, end)
+        val fade = msToSamples(FADE_MS, sampleRate).coerceAtMost(len / 2)
+        if (fade > 0) {
+            for (i in 0 until fade) {
+                val gain = i.toFloat() / fade
+                out[i] *= gain
+                out[len - 1 - i] *= gain
+            }
+        }
+        return out
+    }
+
+    /**
      * 合成整段文本：逐子句调用 [synthesize] 取 PCM，按标点插入子句间静音，
      * 末尾按需追加 [trailingSilenceMs]，拼接为一个 FloatArray。
      */
@@ -143,7 +184,10 @@ object PiperProsodyRenderer {
         val pieces = ArrayList<FloatArray>()
         var total = 0
         clauses.forEachIndexed { index, clause ->
-            val samples = synthesize(clause, speedFor(clause, roleType, emotion, baseSpeed))
+            val samples = shapeClauseAudio(
+                synthesize(clause, speedFor(clause, roleType, emotion, baseSpeed)),
+                sampleRate,
+            )
             if (samples.isNotEmpty()) {
                 pieces.add(samples)
                 total += samples.size

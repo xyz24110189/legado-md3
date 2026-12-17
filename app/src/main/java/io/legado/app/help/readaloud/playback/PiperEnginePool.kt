@@ -10,6 +10,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -34,6 +35,8 @@ object PiperEnginePool {
     private const val RETRY_AFTER_NANOS = 60_000_000_000L
 
     private val lock = Any()
+    /** 引擎构造全局串行：避免两个模型同时初始化导致内存峰值。 */
+    private val initMutex = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val engines = LinkedHashMap<String, TrackedEngine>()
     private val initErrors = mutableMapOf<String, InitError>()
@@ -95,8 +98,9 @@ object PiperEnginePool {
                 if (now() - error.atNanos < RETRY_AFTER_NANOS) return null
                 initErrors.remove(key)
             }
-            loading[key] ?: scope.async { runCatching { PiperEngine(context, key) } }
-                .also { loading[key] = it }
+            loading[key] ?: scope.async {
+                initMutex.withLock { runCatching { PiperEngine(context, key) } }
+            }.also { loading[key] = it }
         }
         val result = inFlight.await()
         return synchronized(lock) {
@@ -149,7 +153,11 @@ object PiperEnginePool {
                 .toList()
                 .mapNotNull { engines.remove(it) }
         }
-        victims.forEach { runCatching { it.engine.close() } }
+        if (victims.isEmpty()) return
+        // close() 会释放原生内存，可能阻塞；投递到 IO，避免在回调线程（可能是主线程）同步执行。
+        scope.launch {
+            victims.forEach { runCatching { it.engine.close() } }
+        }
     }
 
     /** 后台预热指定模型的引擎，供选择模型时提前调用。 */

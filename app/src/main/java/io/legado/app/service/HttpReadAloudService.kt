@@ -58,8 +58,11 @@ import io.legado.app.help.readaloud.playback.CloudTtsAudioSynthesizer
 import io.legado.app.help.readaloud.playback.CloudTtsEmotionMapper
 import io.legado.app.help.readaloud.playback.CloudTtsRoleInstructionMapper
 
+import io.legado.app.help.readaloud.playback.PiperCacheKey
 import io.legado.app.help.readaloud.playback.PiperModelManager
 import io.legado.app.help.readaloud.playback.PiperProsodyRenderer
+import io.legado.app.help.readaloud.playback.PiperSynthesisGate
+import io.legado.app.help.readaloud.playback.PiperSynthesisPolicy
 import io.legado.app.help.readaloud.playback.PiperTtsFileSynthesizer
 import io.legado.app.help.readaloud.playback.PlaybackMediaTags
 import io.legado.app.help.readaloud.playback.SystemTtsFileSynthesizer
@@ -161,6 +164,17 @@ class HttpReadAloudService : BaseReadAloudService(),
         return voice.engineType == ReadAloudVoice.ENGINE_PIPER
     }
 
+    /** 当前会话是否路由到 Piper（用于预合成限额；非 Piper 保持原行为）。 */
+    private fun isPiperSession(httpTts: HttpTTS): Boolean {
+        if (isPiperPlayback()) return true
+        if (playbackQueue.cues.isNotEmpty()) {
+            return playbackQueue.cues.indices.any {
+                voiceForCue(playbackQueue, it, httpTts).engineType == ReadAloudVoice.ENGINE_PIPER
+            }
+        }
+        return ReadAloud.coordinatorDefaultEngineType == ReadAloudVoice.ENGINE_PIPER
+    }
+
     /** Piper 用播放器语速（保音高）；非 Piper 会话强制 1×。 */
     private fun applyPiperPlaybackSpeed() {
         val rate = ((if (readAloudSettings.ttsFollowSys) 5 else readAloudSettings.ttsSpeechRate) + 5) / 10f
@@ -179,8 +193,9 @@ class HttpReadAloudService : BaseReadAloudService(),
     private var downloadErrorNo: Int = 0
     private var playErrorNo = 0
     private val downloadTaskActiveLock = Mutex()
+    private val piperSynthesisGate = PiperSynthesisGate()
     private val systemTtsFileSynthesizer by lazy { SystemTtsFileSynthesizer(this) }
-    private val piperTtsFileSynthesizer by lazy { PiperTtsFileSynthesizer(this) }
+    private val piperTtsFileSynthesizer by lazy { PiperTtsFileSynthesizer(this, piperSynthesisGate) }
     private val cloudTtsAudioSynthesizer by lazy {
         CloudTtsAudioSynthesizer(get(CloudTtsEngineGateway::class.java))
     }
@@ -209,6 +224,7 @@ class HttpReadAloudService : BaseReadAloudService(),
 
     override fun onDestroy() {
         super.onDestroy()
+        piperSynthesisGate.open()
         downloadTask?.cancel()
         preDownloadJob?.cancel()
         cleanupStreamChunkDirs()
@@ -222,6 +238,7 @@ class HttpReadAloudService : BaseReadAloudService(),
     }
 
     override fun play() {
+        piperSynthesisGate.open()
         pageChanged = false
         exoPlayer.stop()
         if (!requestFocus()) return
@@ -240,6 +257,7 @@ class HttpReadAloudService : BaseReadAloudService(),
     }
 
     override fun playStop() {
+        piperSynthesisGate.open()
         exoPlayer.stop()
         playIndexJob?.cancel()
         preDownloadJob?.cancel()
@@ -428,12 +446,18 @@ class HttpReadAloudService : BaseReadAloudService(),
 
     private suspend fun CoroutineScope.synthesizeAndEnqueueRemaining(fromIndex: Int, httpTts: HttpTTS) {
         if (fromIndex > contentList.lastIndex) return
-        val ready = (fromIndex..contentList.lastIndex).associateWith {
+        val indices = fromIndex..contentList.lastIndex
+        val lookahead = PiperSynthesisPolicy.currentChapterLookahead(
+            isPiper = isPiperSession(httpTts),
+        )
+        val ready = indices.associateWith {
             CompletableDeferred<Unit>()
         }
         val filesReady = ConcurrentHashMap<Int, File>()
-        val synthesizeJobs = (fromIndex..contentList.lastIndex).map { pendingIndex ->
-            async {
+        val synthesizeJobs = mutableListOf<Job>()
+
+        fun launchSynthesis(pendingIndex: Int) {
+            synthesizeJobs += async {
                 ensureActive()
                 val text = cuePlaybackText(pendingIndex)
                 val routedVoice = voiceForCue(playbackQueue, pendingIndex, httpTts)
@@ -464,7 +488,14 @@ class HttpReadAloudService : BaseReadAloudService(),
             }
         }
 
-        for (index in fromIndex..contentList.lastIndex) {
+        val eagerAll = lookahead >= indices.count()
+        if (eagerAll) {
+            indices.forEach(::launchSynthesis)
+        } else {
+            indices.take(lookahead).forEach(::launchSynthesis)
+        }
+
+        for (index in indices) {
             ensureActive()
             ready[index]?.await()
             val file = filesReady[index] ?: getSpeakFileAsMd5(
@@ -492,6 +523,11 @@ class HttpReadAloudService : BaseReadAloudService(),
                 } else {
                     enqueueStreamMediaItem(mediaItem)
                 }
+            }
+            if (!eagerAll) {
+                // 播放推进一格才补投下一格，Piper 最多提前 lookahead 个 cue 在队列里。
+                val next = index + lookahead
+                if (next <= indices.last) launchSynthesis(next)
             }
         }
         synthesizeJobs.forEach { it.join() }
@@ -579,8 +615,13 @@ class HttpReadAloudService : BaseReadAloudService(),
     private suspend fun preDownloadAudios(httpTts: HttpTTS) {
         val book = ReadBook.book ?: return
         val currentIdx = ReadBook.durChapterIndex
-        val limit = readAloudSettings.audioPreDownloadNum
-        val concurrency = readAloudSettings.ttsPreSynthesisConcurrency.coerceIn(1, 8)
+        val isPiper = isPiperSession(httpTts)
+        val limit = PiperSynthesisPolicy.preDownloadChapters(
+            isPiper, readAloudSettings.audioPreDownloadNum,
+        )
+        val concurrency = PiperSynthesisPolicy.preSynthesisConcurrency(
+            isPiper, readAloudSettings.ttsPreSynthesisConcurrency,
+        )
         var consecutiveFailures = 0
 
         try {
@@ -628,7 +669,12 @@ class HttpReadAloudService : BaseReadAloudService(),
                         content, prepared.textChapter, sourceKey = sourceKey,
                         rateToken = rateTokenFor(routedVoice),
                     )
-                    if (hasSpeakFile(fileName)) return@async
+                    if (routedVoice.engineType == ReadAloudVoice.ENGINE_PIPER) {
+                        val cached = getSpeakFileAsMd5(fileName)
+                        if (cached.isFile && cached.length() > WAV_HEADER_SIZE) return@async
+                    } else if (hasSpeakFile(fileName)) {
+                        return@async
+                    }
 
                     val success = synthesizeSingleCueWithRetry(
                         routedVoice, cue, content, prepared.textChapter, httpTts,
@@ -730,6 +776,8 @@ class HttpReadAloudService : BaseReadAloudService(),
                 }
 
                 ReadAloudVoice.ENGINE_PIPER -> {
+                    // 暂停期间挂起，不发起新的 Piper 推理；恢复/重播时由闸门唤醒。
+                    piperSynthesisGate.awaitOpen()
                     val output = getSpeakFileAsMd5(fileName)
                     // 缓存命中：文件名 md5 已含 sourceKey(模型/voice/revision) 与 speechRate，
                     // 同文本同模型同语速直接复用，避免 CPU 推理重复劳动（重读、翻页回跳、跨会话）。
@@ -936,8 +984,13 @@ class HttpReadAloudService : BaseReadAloudService(),
     ) {
         val book = ReadBook.book ?: return
         val currentIdx = ReadBook.durChapterIndex
-        val limit = readAloudSettings.audioPreDownloadNum
-        val concurrency = readAloudSettings.ttsPreSynthesisConcurrency.coerceIn(1, 8)
+        val isPiper = isPiperSession(httpTts)
+        val limit = PiperSynthesisPolicy.preDownloadChapters(
+            isPiper, readAloudSettings.audioPreDownloadNum,
+        )
+        val concurrency = PiperSynthesisPolicy.preSynthesisConcurrency(
+            isPiper, readAloudSettings.ttsPreSynthesisConcurrency,
+        )
         var consecutiveFailures = 0
 
         try {
@@ -1193,8 +1246,13 @@ class HttpReadAloudService : BaseReadAloudService(),
                         cueRoleType.storageValue
 
             ReadAloudVoice.ENGINE_PIPER ->
-                "piper:${routedVoice.id}:${routedVoice.revision}:${routedVoice.speakerId}:" +
-                        PiperProsodyRenderer.VERSION
+                PiperCacheKey.sourceKey(
+                    voiceId = routedVoice.id,
+                    revision = routedVoice.revision,
+                    speakerId = routedVoice.speakerId,
+                    emotion = cueEmotion,
+                    roleType = cueRoleType,
+                )
 
             else -> {
                 val itemHttpTts = routedVoice.engineId.toLongOrNull()
@@ -1314,6 +1372,7 @@ class HttpReadAloudService : BaseReadAloudService(),
 
 
     override fun pauseReadAloud(abandonFocus: Boolean) {
+        piperSynthesisGate.close()
         super.pauseReadAloud(abandonFocus)
         kotlin.runCatching {
             playIndexJob?.cancel()
@@ -1323,6 +1382,7 @@ class HttpReadAloudService : BaseReadAloudService(),
 
     override fun resumeReadAloud() {
         super.resumeReadAloud()
+        piperSynthesisGate.open()
         kotlin.runCatching {
             if (pageChanged) {
                 play()

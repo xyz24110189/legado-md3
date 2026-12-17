@@ -22,6 +22,7 @@ import java.io.RandomAccessFile
  */
 class PiperTtsFileSynthesizer(
     context: Context,
+    private val synthesisGate: PiperSynthesisGate? = null,
 ) {
     private val appContext = context.applicationContext
     private val semaphore = Semaphore(1)
@@ -35,36 +36,51 @@ class PiperTtsFileSynthesizer(
         emotion: String = "",
         trailingSilenceMs: Int = 0,
         modelKey: String = PiperModelManager.MODELS.first().key,
-    ): Boolean = semaphore.withPermit {
-        withContext(Dispatchers.IO) {
-            PiperEnginePool.withEngine(appContext, modelKey) { engine ->
-                runCatching {
-                    val sampleRate = engine.sampleRate()
-                    val samples = PiperProsodyRenderer.render(
-                        text = text,
-                        roleType = roleType,
-                        emotion = emotion,
-                        baseSpeed = baseSpeed,
-                        sampleRate = sampleRate,
-                        trailingSilenceMs = trailingSilenceMs,
-                        synthesize = { clause, speed -> engine.synthesize(clause, speed) },
-                    )
-                    if (samples.isEmpty()) {
-                        AppLog.put("PiperTtsFileSynthesizer: 空采样 text='${text.take(50)}'")
-                        return@runCatching false
-                    }
-                    WavCodec.writeWavAtomically(
-                        target = output,
-                        pcm = WavCodec.floatToPcm16(samples),
-                        sampleRate = sampleRate,
-                    )
-                }.getOrElse {
-                    if (it is CancellationException) throw it
-                    AppLog.put("PiperTtsFileSynthesizer: 合成异常 ${it.localizedMessage}", it)
-                    false
-                }
-            } ?: false
+    ): Boolean {
+        synthesisGate?.awaitOpen()
+        return semaphore.withPermit {
+            synthesizeGated(
+                text, output, baseSpeed, roleType, emotion, trailingSilenceMs, modelKey,
+            )
         }
+    }
+
+    private suspend fun synthesizeGated(
+        text: String,
+        output: File,
+        baseSpeed: Float,
+        roleType: SpeechRoleType,
+        emotion: String,
+        trailingSilenceMs: Int,
+        modelKey: String,
+    ): Boolean = withContext(Dispatchers.IO) {
+        PiperEnginePool.withEngine(appContext, modelKey) { engine ->
+            runCatching {
+                val sampleRate = engine.sampleRate()
+                val samples = PiperProsodyRenderer.render(
+                    text = text,
+                    roleType = roleType,
+                    emotion = emotion,
+                    baseSpeed = baseSpeed,
+                    sampleRate = sampleRate,
+                    trailingSilenceMs = trailingSilenceMs,
+                    synthesize = { clause, speed -> engine.synthesize(clause, speed) },
+                )
+                if (samples.isEmpty()) {
+                    AppLog.put("PiperTtsFileSynthesizer: 空采样 text='${text.take(50)}'")
+                    return@runCatching false
+                }
+                WavCodec.writeWavAtomically(
+                    target = output,
+                    pcm = WavCodec.floatToPcm16(samples),
+                    sampleRate = sampleRate,
+                )
+            }.getOrElse {
+                if (it is CancellationException) throw it
+                AppLog.put("PiperTtsFileSynthesizer: 合成异常 ${it.localizedMessage}", it)
+                false
+            }
+        } ?: false
     }
 
     /** 引擎生命周期归进程级池管理，这里无需释放。 */
@@ -86,28 +102,46 @@ class PiperTtsFileSynthesizer(
         chunkDir: File,
         fullOutput: File,
         onChunk: (index: Int, file: File) -> Unit,
-    ): Boolean = semaphore.withPermit {
-        withContext(Dispatchers.IO) {
-            PiperEnginePool.withEngine(appContext, modelKey) { engine ->
-                runCatching {
-                    streamClauses(
-                        engine = engine,
-                        text = text,
-                        roleType = roleType,
-                        emotion = emotion,
-                        baseSpeed = baseSpeed,
-                        trailingSilenceMs = trailingSilenceMs,
-                        chunkDir = chunkDir,
-                        fullOutput = fullOutput,
-                        onChunk = onChunk,
-                    )
-                }.getOrElse {
-                    if (it is CancellationException) throw it
-                    AppLog.put("PiperStreaming failed: ${it.localizedMessage}", it)
-                    false
-                }
-            } ?: false
+    ): Boolean {
+        synthesisGate?.awaitOpen()
+        return semaphore.withPermit {
+            synthesizeStreamingGated(
+                text, roleType, emotion, baseSpeed, trailingSilenceMs,
+                modelKey, chunkDir, fullOutput, onChunk,
+            )
         }
+    }
+
+    private suspend fun synthesizeStreamingGated(
+        text: String,
+        roleType: SpeechRoleType,
+        emotion: String,
+        baseSpeed: Float,
+        trailingSilenceMs: Int,
+        modelKey: String,
+        chunkDir: File,
+        fullOutput: File,
+        onChunk: (index: Int, file: File) -> Unit,
+    ): Boolean = withContext(Dispatchers.IO) {
+        PiperEnginePool.withEngine(appContext, modelKey) { engine ->
+            runCatching {
+                streamClauses(
+                    engine = engine,
+                    text = text,
+                    roleType = roleType,
+                    emotion = emotion,
+                    baseSpeed = baseSpeed,
+                    trailingSilenceMs = trailingSilenceMs,
+                    chunkDir = chunkDir,
+                    fullOutput = fullOutput,
+                    onChunk = onChunk,
+                )
+            }.getOrElse {
+                if (it is CancellationException) throw it
+                AppLog.put("PiperStreaming failed: ${it.localizedMessage}", it)
+                false
+            }
+        } ?: false
     }
 
     private suspend fun streamClauses(
@@ -149,10 +183,13 @@ class PiperTtsFileSynthesizer(
 
                 for ((clauseIndex, clause) in clauses.withIndex()) {
                     currentCoroutineContext().ensureActive()
-                    val before = emitted
+                    synthesisGate?.awaitOpen()
+                    var clauseHadAudio = false
                     val callback = PiperChunkCallback { samples ->
                         try {
-                            emit(samples)
+                            if (samples.isNotEmpty()) clauseHadAudio = true
+                            val shaped = PiperProsodyRenderer.shapeClauseAudio(samples, sampleRate)
+                            if (shaped.isNotEmpty()) emit(shaped)
                             1
                         } catch (t: Throwable) {
                             AppLog.put("PiperStreaming chunk failed: ${t.localizedMessage}", t)
@@ -166,7 +203,7 @@ class PiperTtsFileSynthesizer(
                         callback,
                     )
                     if (writeFailed) return@use false
-                    if (emitted == before) {
+                    if (!clauseHadAudio) {
                         AppLog.put("PiperStreaming 子句无音频，放弃整段: '${clause.take(30)}'")
                         return@use false
                     }

@@ -37,7 +37,7 @@ class PiperProsodyRendererTest {
             baseSpeed = 1f,
             sampleRate = 1000,
             trailingSilenceMs = 0,
-            synthesize = { _, _ -> FloatArray(100) },
+            synthesize = { _, _ -> FloatArray(100) { 1f } },
         )
         // 2 个子句 × 100 + 1 段句间静音（300ms @1000Hz = 300）
         assertEquals(500, out.size)
@@ -52,7 +52,7 @@ class PiperProsodyRendererTest {
             baseSpeed = 1f,
             sampleRate = 1000,
             trailingSilenceMs = 300,
-            synthesize = { _, _ -> FloatArray(100) },
+            synthesize = { _, _ -> FloatArray(100) { 1f } },
         )
         assertEquals(400, out.size)
     }
@@ -94,5 +94,48 @@ class PiperProsodyRendererTest {
         val clauses = PiperProsodyRenderer.splitClauses(text)
         assertTrue("clauses=$clauses", clauses.size >= 2)
         assertTrue("clauses=$clauses", clauses.all { it.length <= 60 })
+    }
+
+    @Test
+    fun `shapeClauseAudio trims edge silence and applies fades`() {
+        val input = FloatArray(500) + FloatArray(1000) { 1f } + FloatArray(500)
+        val out = PiperProsodyRenderer.shapeClauseAudio(input, 1000)
+        val keep = PiperProsodyRenderer.EDGE_KEEP_MS
+        assertEquals(1000 + keep * 2, out.size)
+        assertEquals(0f, out.first(), 1e-6f)
+        assertEquals(1f, out[keep + PiperProsodyRenderer.FADE_MS + 1], 1e-6f)
+        assertEquals(0f, out.last(), 1e-6f)
+    }
+
+    @Test
+    fun `shapeClauseAudio drops all-silent input`() {
+        val out = PiperProsodyRenderer.shapeClauseAudio(FloatArray(400), 1000)
+        assertTrue(out.isEmpty())
+    }
+
+    @Test
+    fun `shapeClauseAudio short clip keeps length and fades both edges`() {
+        val out = PiperProsodyRenderer.shapeClauseAudio(FloatArray(4) { 1f }, 1000)
+        assertEquals(4, out.size)
+        assertEquals(0f, out[0], 1e-6f)
+        assertEquals(0.5f, out[1], 1e-6f)
+        assertEquals(0.5f, out[2], 1e-6f)
+        assertEquals(0f, out[3], 1e-6f)
+    }
+
+    @Test
+    fun `render shapes synthesized clause before concatenating`() {
+        val out = PiperProsodyRenderer.render(
+            text = "你好。",
+            roleType = SpeechRoleType.Narrator,
+            emotion = "",
+            baseSpeed = 1f,
+            sampleRate = 1000,
+            trailingSilenceMs = 0,
+            synthesize = { _, _ ->
+                FloatArray(500) + FloatArray(1000) { 1f } + FloatArray(500)
+            },
+        )
+        assertEquals(1000 + PiperProsodyRenderer.EDGE_KEEP_MS * 2, out.size)
     }
 }
