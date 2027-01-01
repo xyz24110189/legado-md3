@@ -169,6 +169,11 @@ object PiperTextNormalizer {
         "gdp" to "吉迪屁", "nba" to "恩必诶", "mvp" to "艾姆维屁", "dna" to "迪恩诶",
         "rna" to "阿尔恩诶", "gps" to "吉屁艾斯", "led" to "艾尔伊迪", "sim" to "西姆",
         "tesla" to "特斯拉", "nasa" to "纳萨", "siri" to "西里", "apple" to "阿婆",
+        // 按词读的常见缩写/首字母缩写词（普通全大写缩写仍走逐字母）
+        "nato" to "纳托", "toefl" to "托福", "aids" to "艾滋病", "opec" to "欧佩克",
+        "unesco" to "尤内斯科", "unicef" to "尤尼塞夫", "fifa" to "国际足联",
+        "uefa" to "欧足联", "iso" to "伊索", "jpeg" to "杰佩格", "gif" to "吉夫",
+        "asap" to "阿萨普",
     )
 
     private val ZHANG_VERB_CONTEXT = Regex(
@@ -266,12 +271,38 @@ object PiperTextNormalizer {
     }
 
     private fun readEnglish(word: String): String {
-        val key = word.lowercase(Locale.ROOT)
+        val exact = if ('’' in word) word.replace('’', '\'') else word
+        val compact = exact.lowercase(Locale.ROOT)
             .replace("-", "")
             .replace("'", "")
-            .replace("’", "")
-        ENGLISH_READINGS[key]?.let { return it }
-        return buildString(word.length * 2) {
+        ENGLISH_READINGS[compact]?.let { return it }
+
+        // 资产里保存了精确大小写的专名/全大写人名（John/JOHN/John's），优先于缩写规则。
+        EnglishReadingDictionary.lookup(exact)?.let { return it }
+        if (isUpperCaseWord(exact)) return spellEnglishLetters(exact)
+
+        val lower = exact.lowercase(Locale.ROOT)
+        EnglishReadingDictionary.lookup(lower)?.let { return it }
+
+        if (exact.contains('-')) {
+            val parts = exact.split('-').filter { it.isNotEmpty() }
+            if (parts.size > 1) {
+                return parts.joinToString("") { readEnglish(it) }
+            }
+        }
+
+        val withoutApostrophe = lower.replace("'", "")
+        if (withoutApostrophe != lower) {
+            EnglishReadingDictionary.lookup(withoutApostrophe)?.let { return it }
+        }
+        return spellEnglishLetters(exact)
+    }
+
+    private fun isUpperCaseWord(word: String): Boolean =
+        word.isNotEmpty() && word.all { it in 'A'..'Z' }
+
+    private fun spellEnglishLetters(word: String): String =
+        buildString(word.length * 2) {
             for (c in word) {
                 when {
                     c in 'a'..'z' -> append(LETTER_READINGS[c])
@@ -280,7 +311,6 @@ object PiperTextNormalizer {
                 }
             }
         }
-    }
 
     private fun toHalfWidth(text: String): String = buildString(text.length) {
         for (c in text) append(HALF_WIDTH[c] ?: c)
