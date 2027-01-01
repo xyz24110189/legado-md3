@@ -23,6 +23,9 @@ class PiperEngine(context: Context, private val modelKey: String) {
     private val appContext = context.applicationContext
     private val tts: OfflineTts
 
+    @Volatile
+    private var englishDictionaryChecked = false
+
     /** 实际生效的 ORT provider（优先 NNAPI，其次 XNNPACK，最后 CPU）。 */
     val providerUsed: String
 
@@ -224,12 +227,26 @@ class PiperEngine(context: Context, private val modelKey: String) {
     }
 
     private fun prepareText(text: String): String {
+        ensureEnglishDictionary()
         val normalized = PiperTextNormalizer.normalize(text)
         val sanitized = PiperTextNormalizer.sanitize(normalized)
         if (sanitized.removed.isNotEmpty()) {
             AppLog.put("PiperEngine 丢弃不支持字符: ${sanitized.removed.take(50)}")
         }
         return PiperTextNormalizer.fixPolyphones(sanitized.text)
+    }
+
+    private fun ensureEnglishDictionary() {
+        if (englishDictionaryChecked) return
+        synchronized(this) {
+            if (englishDictionaryChecked) return
+            englishDictionaryChecked = true
+            EnglishReadingDictionary.ensureLoaded {
+                appContext.assets.open(ENGLISH_DICTIONARY_ASSET)
+            }.onFailure {
+                AppLog.put("PiperEngine 英文词典加载失败，回退逐字母朗读: ${it.localizedMessage}", it)
+            }
+        }
     }
 
     /** 合成文本为 float32 samples（22050Hz），失败返回空。 */
@@ -272,6 +289,7 @@ class PiperEngine(context: Context, private val modelKey: String) {
 
     companion object {
         private const val PREFS_NAME = "piper_tts_providers"
+        private const val ENGLISH_DICTIONARY_ASSET = "piper_english/readings.tsv"
 
         /** 最近一次成功创建引擎所用的 provider（nnapi/xnnpack/cpu），供 UI 展示。 */
         @Volatile
